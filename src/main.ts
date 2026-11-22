@@ -1,6 +1,7 @@
 import { asc, desc, isNull } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { connectDatabase } from "./db";
+import { runMigrations } from "./migrate";
 import { tasks } from "./schema";
 
 export function serve(db: BunSQLDatabase, options?: { hostname?: string; port?: number }) {
@@ -23,5 +24,7 @@ export function serve(db: BunSQLDatabase, options?: { hostname?: string; port?: 
 }
 
 if (import.meta.main) {
-  serve(connectDatabase());
+  const db = connectDatabase();
+  await runMigrations(db);
+  serve(db);
 }

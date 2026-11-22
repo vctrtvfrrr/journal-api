@@ -6,9 +6,10 @@
 bun install
 docker compose -f compose.dev.yml up -d --wait
 export DATABASE_URL=postgres://journal:journal@localhost:5432/journal
-bun run db:migrate
 bun run dev
 ```
+
+Both `bun run dev` and `bun run start` run migrations before the HTTP server starts. If a migration fails, the application exits with an error.
 
 Get the task list with `curl http://localhost:3000/tasks`.
 
