@@ -1,11 +1,13 @@
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { connectDatabase } from "./db";
 import { runMigrations } from "./migrate";
+import { notebookRoutes } from "./notebooks";
+import { noteRoutes } from "./notes";
 import { problem } from "./problem";
 import { taskRoutes } from "./tasks";
 
 export function serve(db: BunSQLDatabase, options?: { hostname?: string; port?: number }) {
-  const routes = taskRoutes(db);
+  const routes = { ...taskRoutes(db), ...notebookRoutes(db), ...noteRoutes(db) };
 
   return Bun.serve({
     ...options,

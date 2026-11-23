@@ -3,7 +3,7 @@ info:
   title: Journal API
   version: 0.1.0
   description: |-
-    API de tarefas de um único usuário, sem autenticação.
+    API de tarefas, cadernos e notas de um único usuário, sem autenticação.
 
     Corpos de requisição precisam de `Content-Type: application/json`. Em qualquer campo gravável, `null` equivale a omitir o campo. Campos desconhecidos ou somente leitura (`id`, `created_at`, `updated_at`, `deleted_at`) são rejeitados com 400, mesmo com valor `null`.
 
@@ -15,6 +15,10 @@ security: []
 tags:
   - name: Tasks
     description: Tarefas com título, descrição, status e prioridade.
+  - name: Notebooks
+    description: Cadernos que agrupam as notas, como Diário ou Plantas.
+  - name: Notes
+    description: Notas em markdown, com data parcial, na linha do tempo do seu caderno.
 paths:
   /tasks:
     get:
@@ -179,6 +183,369 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /notebooks:
+    get:
+      tags: [Notebooks]
+      operationId: listNotebooks
+      summary: Lista os cadernos
+      description: Retorna todos os cadernos não arquivados, em ordem de criação (`created_at` crescente, depois `id` crescente). Não há filtros nem paginação.
+      responses:
+        "200":
+          description: Lista de cadernos, vazia quando não há nenhum.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notebook"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags: [Notebooks]
+      operationId: createNotebook
+      summary: Cria um caderno
+      description: Cria um caderno com ID gerado pelo servidor (UUIDv7).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookInput"
+            example:
+              name: Plantas
+      responses:
+        "201":
+          description: Caderno criado.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/NotebookNameTaken"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /notebooks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/NotebookId"
+    get:
+      tags: [Notebooks]
+      operationId: getNotebook
+      summary: Obtém um caderno
+      responses:
+        "200":
+          description: O caderno.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "400":
+          $ref: "#/components/responses/InvalidNotebookId"
+        "404":
+          $ref: "#/components/responses/NotebookNotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    put:
+      tags: [Notebooks]
+      operationId: putNotebook
+      summary: Cria ou renomeia um caderno
+      description: Upsert com o ID escolhido pelo cliente. Se o ID não existe, cria o caderno (201). Se existe, troca o nome (200) e mantém `created_at`. Se o ID pertence a um caderno arquivado, responde 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookInput"
+            example:
+              name: Faculdade
+      responses:
+        "200":
+          description: Caderno existente renomeado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "201":
+          description: Caderno criado com o ID informado.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: O ID pertence a um caderno arquivado, ou outro caderno ativo já tem o nome.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                archived:
+                  summary: Caderno arquivado
+                  value:
+                    type: about:blank
+                    title: Conflict
+                    status: 409
+                    detail: Notebook 0190f3a1-0000-7000-8000-00000000d1a0 was archived.
+                nameTaken:
+                  summary: Nome em uso
+                  value:
+                    type: about:blank
+                    title: Conflict
+                    status: 409
+                    detail: A notebook named Plantas already exists.
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    patch:
+      tags: [Notebooks]
+      operationId: updateNotebook
+      summary: Renomeia um caderno
+      description: Altera só os campos enviados. Um corpo sem campos (`{}` ou só `null`) retorna o caderno sem alterá-lo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotebookChanges"
+            example:
+              name: Estudos
+      responses:
+        "200":
+          description: O caderno depois da alteração.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notebook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotebookNotFound"
+        "409":
+          $ref: "#/components/responses/NotebookNameTaken"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [Notebooks]
+      operationId: archiveNotebook
+      summary: Arquiva um caderno
+      description: |-
+        Exclusão lógica, mesmo que o caderno tenha notas. O caderno passa a responder 404, some da listagem e libera o nome para outro caderno. Não há desarquivamento.
+
+        As notas do caderno não mudam: continuam acessíveis por `/notes/{id}`, mas `GET /notes?notebook=` com este caderno responde 404.
+      responses:
+        "204":
+          description: Caderno arquivado.
+        "400":
+          $ref: "#/components/responses/InvalidNotebookId"
+        "404":
+          $ref: "#/components/responses/NotebookNotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /notes:
+    get:
+      tags: [Notes]
+      operationId: listNotes
+      summary: Lista a linha do tempo de notas
+      description: |-
+        Retorna as notas não excluídas de um caderno, da mais recente para a mais antiga, 50 por página. O caderno é obrigatório: não existe linha do tempo que misture cadernos.
+
+        A ordem é `date` decrescente pelo início do período, depois a precisão mais fina primeiro, depois `created_at` decrescente, depois `id` decrescente. Uma nota de precisão grossa fica no começo do seu período: `2026-08-04` → `2026-08` → `2026-05-10T10:30` → `2026-05` → `2026`.
+
+        Quando há mais notas, o header `Link` (RFC 8288) traz a próxima página com `rel="next"`. A última página não tem `Link`. A paginação continua estável mesmo com notas criadas ou excluídas entre as páginas.
+      parameters:
+        - name: notebook
+          in: query
+          required: true
+          description: UUID de um caderno não arquivado.
+          schema:
+            type: string
+            format: uuid
+          example: 0190f3a1-0000-7000-8000-00000000d1a0
+        - name: cursor
+          in: query
+          required: false
+          description: Valor opaco tirado do `Link` da página anterior. Não monte nem altere.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Uma página de notas, vazia quando não há nenhuma.
+          headers:
+            Link:
+              description: Próxima página, só quando ela existe.
+              schema:
+                type: string
+              example: </notes?notebook=0190f3a1-0000-7000-8000-00000000d1a0&cursor=WyIyMDI2LTA1IiwiMjAyNi0xMS0yM1QxMjowMDowMC4xMjM0NTZaIiwiMDE5MGYzYTItN2MxZS03YjNkLTlhNGYtMmM4ZTVkNmIxYTkwIl0>; rel="next"
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items:
+                  $ref: "#/components/schemas/Note"
+        "400":
+          $ref: "#/components/responses/InvalidTimelineQuery"
+        "404":
+          $ref: "#/components/responses/NotebookNotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags: [Notes]
+      operationId: createNote
+      summary: Cria uma nota
+      description: Cria uma nota com ID gerado pelo servidor (UUIDv7).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteInput"
+            example:
+              notebook_id: 0190f3a1-0000-7000-8000-00000000d1a0
+              content: Almoço com a **Ana**.
+              date: "2025-07-18T12"
+      responses:
+        "201":
+          description: Nota criada.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /notes/{id}:
+    parameters:
+      - $ref: "#/components/parameters/NoteId"
+    get:
+      tags: [Notes]
+      operationId: getNote
+      summary: Obtém uma nota
+      responses:
+        "200":
+          description: A nota.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "400":
+          $ref: "#/components/responses/InvalidNoteId"
+        "404":
+          $ref: "#/components/responses/NoteNotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    put:
+      tags: [Notes]
+      operationId: putNote
+      summary: Cria ou substitui uma nota
+      description: Upsert com o ID escolhido pelo cliente. Se o ID não existe, cria a nota (201). Se existe, substitui `notebook_id`, `content` e `date` (200) e mantém `created_at`; trocar `notebook_id` move a nota de caderno. Se o ID pertence a uma nota excluída, responde 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteInput"
+            example:
+              notebook_id: 0190f3a1-0000-7000-8000-00000000d1a0
+              content: Mudei para o apartamento novo.
+              date: "2024-03"
+      responses:
+        "200":
+          description: Nota existente substituída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "201":
+          description: Nota criada com o ID informado.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: O ID pertence a uma nota excluída. Notas excluídas não são restauradas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: Note 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90 was deleted.
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    patch:
+      tags: [Notes]
+      operationId: updateNote
+      summary: Altera parte de uma nota
+      description: |-
+        Altera só os campos enviados. Campos `null` são ignorados. Mudar `notebook_id` move a nota para outro caderno. Mudar `date` pode mudar a precisão (ex.: de `2025-07-18T15:35` para `2025-07`).
+
+        Qualquer campo presente atualiza `updated_at`. Um corpo sem campos (`{}` ou só `null`) retorna a nota sem alterá-la.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteChanges"
+            example:
+              notebook_id: 0190f3a1-0000-7000-8000-00000000d1a0
+      responses:
+        "200":
+          description: A nota depois da alteração.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NoteNotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [Notes]
+      operationId: deleteNote
+      summary: Exclui uma nota
+      description: Exclusão lógica. A nota passa a responder 404 em todos os endpoints e some da linha do tempo. Não há restauração.
+      responses:
+        "204":
+          description: Nota excluída.
+        "400":
+          $ref: "#/components/responses/InvalidNoteId"
+        "404":
+          $ref: "#/components/responses/NoteNotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 components:
   parameters:
     TaskId:
@@ -190,9 +557,27 @@ components:
         type: string
         format: uuid
       example: 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90
+    NotebookId:
+      name: id
+      in: path
+      required: true
+      description: UUID do caderno (RFC 9562, qualquer versão).
+      schema:
+        type: string
+        format: uuid
+      example: 0190f3a1-0000-7000-8000-00000000d1a0
+    NoteId:
+      name: id
+      in: path
+      required: true
+      description: UUID da nota (RFC 9562, qualquer versão).
+      schema:
+        type: string
+        format: uuid
+      example: 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90
   headers:
     Location:
-      description: Caminho da tarefa criada.
+      description: Caminho do recurso criado.
       schema:
         type: string
       example: /tasks/0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90
@@ -284,6 +669,122 @@ components:
           type: [integer, "null"]
           minimum: 1
           maximum: 5
+    PartialDate:
+      type: string
+      description: |-
+        Momento aproximado em hora local, sem fuso, no formato ISO 8601 de precisão reduzida. A precisão sai do formato: `YYYY` (ano), `YYYY-MM` (mês), `YYYY-MM-DD` (dia), `YYYY-MM-DDTHH` (hora aproximada) ou `YYYY-MM-DDTHH:MM` (minuto exato).
+
+        Só o formato canônico é aceito: zeros à esquerda, `T` como separador, sem segundos e sem fuso. A data precisa existir no calendário e começar no máximo agora, no fuso do servidor; por isso o ano corrente é válido. O ano vai de `0001` a `9999`.
+      pattern: ^\d{4}(-\d{2}(-\d{2}(T\d{2}(:\d{2})?)?)?)?$
+      examples: ["2025", "2025-07", "2025-07-18", "2025-07-18T15", "2025-07-18T15:35"]
+    NoteContent:
+      type: string
+      minLength: 1
+      maxLength: 10000
+      description: Markdown cru, sem título. Espaços nas pontas são removidos, e o limite vale depois disso. Vazio ou só com espaços é rejeitado.
+    NotebookName:
+      type: string
+      minLength: 1
+      maxLength: 20
+      description: Espaços nas pontas são removidos, e o limite vale depois disso. Vazio ou só com espaços é rejeitado. É único entre os cadernos não arquivados, sem diferenciar maiúsculas.
+    Notebook:
+      type: object
+      required: [id, name, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          $ref: "#/components/schemas/NotebookName"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      example:
+        id: 0190f3a1-0000-7000-8000-00000000d1a0
+        name: Plantas
+        created_at: "2026-11-22T14:00:00.000Z"
+        updated_at: "2026-11-22T14:00:00.000Z"
+    NotebookInput:
+      type: object
+      description: Corpo de criação ou substituição.
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/NotebookName"
+    NotebookChanges:
+      type: object
+      description: Campos a alterar. Campos omitidos ou `null` ficam como estão.
+      additionalProperties: false
+      properties:
+        name:
+          anyOf:
+            - $ref: "#/components/schemas/NotebookName"
+            - type: "null"
+    NotebookReference:
+      type: string
+      format: uuid
+      description: UUID de um caderno não arquivado. Caderno inexistente ou arquivado é rejeitado com 400, mesmo que a nota já esteja nele. Para editar uma nota de caderno arquivado com `PUT`, mova-a para um caderno ativo; o `PATCH` sem `notebook_id` a mantém onde está.
+    Note:
+      type: object
+      required: [id, notebook_id, content, date, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        notebook_id:
+          type: string
+          format: uuid
+          description: Pode apontar para um caderno arquivado, pois arquivar não muda as notas.
+        content:
+          $ref: "#/components/schemas/NoteContent"
+        date:
+          $ref: "#/components/schemas/PartialDate"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      example:
+        id: 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90
+        notebook_id: 0190f3a1-0000-7000-8000-00000000d1a0
+        content: Almoço com a **Ana**.
+        date: "2025-07-18T12"
+        created_at: "2026-11-22T14:00:00.000Z"
+        updated_at: "2026-11-22T14:00:00.000Z"
+    NoteInput:
+      type: object
+      description: Corpo de criação ou substituição. Todos os campos são obrigatórios.
+      additionalProperties: false
+      required: [notebook_id, content, date]
+      properties:
+        notebook_id:
+          $ref: "#/components/schemas/NotebookReference"
+        content:
+          $ref: "#/components/schemas/NoteContent"
+        date:
+          $ref: "#/components/schemas/PartialDate"
+    NoteChanges:
+      type: object
+      description: Campos a alterar. Campos omitidos ou `null` ficam como estão.
+      additionalProperties: false
+      properties:
+        notebook_id:
+          anyOf:
+            - $ref: "#/components/schemas/NotebookReference"
+            - type: "null"
+        content:
+          anyOf:
+            - $ref: "#/components/schemas/NoteContent"
+            - type: "null"
+        date:
+          anyOf:
+            - $ref: "#/components/schemas/PartialDate"
+            - type: "null"
     Problem:
       type: object
       description: Problem details (RFC 9457).
@@ -371,6 +872,82 @@ components:
             title: Not Found
             status: 404
             detail: Task 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90 does not exist.
+    InvalidNoteId:
+      description: O ID do caminho não é um UUID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: Note ID must be a UUID.
+    NoteNotFound:
+      description: A nota não existe ou foi excluída.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: Note 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90 does not exist.
+    InvalidTimelineQuery:
+      description: O parâmetro `notebook` falta ou não é UUID, ou o cursor não foi gerado pela API ou foi alterado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            missingNotebook:
+              summary: Caderno ausente ou inválido
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The notebook query parameter must be a notebook UUID.
+            invalidCursor:
+              summary: Cursor inválido
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The cursor is invalid.
+    InvalidNotebookId:
+      description: O ID do caminho não é um UUID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: Notebook ID must be a UUID.
+    NotebookNotFound:
+      description: O caderno não existe ou foi arquivado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: Notebook 0190f3a1-0000-7000-8000-00000000d1a0 does not exist.
+    NotebookNameTaken:
+      description: Outro caderno não arquivado já tem esse nome, sem diferenciar maiúsculas.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Conflict
+            status: 409
+            detail: A notebook named Plantas already exists.
     UnsupportedMediaType:
       description: "O corpo não usa `Content-Type: application/json`."
       content:

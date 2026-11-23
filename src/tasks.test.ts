@@ -1,10 +1,8 @@
 import { SQL } from "bun";
 import { describe, expect, test } from "bun:test";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
-import { connectDatabase } from "./db";
 import { serve } from "./main";
-
-type Api = (path: string) => URL;
+import { sendJson, withServer } from "../test/server";
 
 interface TaskBody {
   id: string;
@@ -16,30 +14,9 @@ interface TaskBody {
   updated_at: string;
 }
 
-function sendJson(url: URL, method: string, body: unknown) {
-  return fetch(url, {
-    method,
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
-async function withTaskServer(run: (api: Api, client: SQL) => Promise<void>) {
-  await using pool = connectDatabase().$client;
-  using client = await pool.reserve();
-
-  await client`BEGIN`;
-  try {
-    using server = serve(drizzle({ client }), { hostname: "127.0.0.1", port: 0 });
-    await run((path) => new URL(path, server.url), client);
-  } finally {
-    await client`ROLLBACK`;
-  }
-}
-
 describe("GET /tasks", () => {
   test("returns an empty JSON array when there are no tasks", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api("/tasks"));
 
       expect(response.status).toBe(200);
@@ -49,7 +26,7 @@ describe("GET /tasks", () => {
   });
 
   test("lists active tasks by priority, creation date, and ID", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       const first = "00000000-0000-4000-8000-000000000001";
       const second = "00000000-0000-4000-8000-000000000002";
       const older = "00000000-0000-4000-8000-000000000003";
@@ -88,7 +65,7 @@ describe("GET /tasks", () => {
 
 describe("GET /tasks/:id", () => {
   test("returns the task", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       const id = "00000000-0000-4000-8000-000000000001";
       await client`
         INSERT INTO tasks (id, title, description, status, priority, created_at, updated_at)
@@ -111,7 +88,7 @@ describe("GET /tasks/:id", () => {
   });
 
   test("returns 404 problem details when the task does not exist", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const id = "00000000-0000-4000-8000-000000000009";
 
       const response = await fetch(api(`/tasks/${id}`));
@@ -128,7 +105,7 @@ describe("GET /tasks/:id", () => {
   });
 
   test("returns 404 when the task was deleted", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       const id = "00000000-0000-4000-8000-000000000001";
       await client`INSERT INTO tasks (id, title, deleted_at) VALUES (${id}, 'Gone', now())`;
 
@@ -139,7 +116,7 @@ describe("GET /tasks/:id", () => {
   });
 
   test("returns 400 problem details when the ID is not a UUID", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api("/tasks/abc"));
 
       expect(response.status).toBe(400);
@@ -154,7 +131,7 @@ describe("GET /tasks/:id", () => {
 
 describe("POST /tasks", () => {
   test("creates a task with a server-generated UUIDv7 and returns its location", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api("/tasks"), {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -187,7 +164,7 @@ describe("POST /tasks", () => {
   });
 
   test("returns 400 problem details listing each invalid field", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api("/tasks"), "POST", { priority: 6, status: "blocked" });
 
       expect(response.status).toBe(400);
@@ -203,7 +180,7 @@ describe("POST /tasks", () => {
   });
 
   test("treats null fields as absent and applies defaults", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api("/tasks"), "POST", {
         title: "Call mom",
         description: null,
@@ -222,7 +199,7 @@ describe("POST /tasks", () => {
   });
 
   test("trims title and description, storing a blank description as null", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api("/tasks"), "POST", {
         title: "  Pay rent  ",
         description: "   ",
@@ -234,7 +211,7 @@ describe("POST /tasks", () => {
   });
 
   test("trims the next-line character that PostgreSQL treats as whitespace", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api("/tasks"), "POST", {
         title: "\u0085Pay rent\u0085",
         description: "\u0085",
@@ -264,7 +241,7 @@ describe("POST /tasks", () => {
     ["a client ID", { title: "Ok", id: "00000000-0000-4000-8000-000000000001" }, "#/id"],
     ["a read-only timestamp", { title: "Ok", created_at: "2026-01-01T00:00:00Z" }, "#/created_at"],
   ])("rejects %s", async (_, body, pointer) => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api("/tasks"), "POST", body);
 
       expect(response.status).toBe(400);
@@ -274,7 +251,7 @@ describe("POST /tasks", () => {
   });
 
   test("returns 415 when the body is not JSON", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api("/tasks"), {
         method: "POST",
         headers: { "content-type": "text/plain" },
@@ -287,7 +264,7 @@ describe("POST /tasks", () => {
   });
 
   test("accepts a JSON content type with parameters", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api("/tasks"), {
         method: "POST",
         headers: { "content-type": "Application/JSON; charset=utf-8" },
@@ -299,7 +276,7 @@ describe("POST /tasks", () => {
   });
 
   test("returns 400 when the JSON is malformed", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api("/tasks"), {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -314,7 +291,7 @@ describe("POST /tasks", () => {
   });
 
   test("returns 400 when the JSON is not an object", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api("/tasks"), "POST", ["Buy milk"]);
 
       expect(response.status).toBe(400);
@@ -324,7 +301,7 @@ describe("POST /tasks", () => {
 
 describe("PUT /tasks/:id", () => {
   test("creates the task under the client ID and returns its location", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const id = "00000000-0000-4000-8000-000000000001";
 
       const response = await sendJson(api(`/tasks/${id}`), "PUT", {
@@ -349,7 +326,7 @@ describe("PUT /tasks/:id", () => {
   });
 
   test("replaces an existing task, resetting omitted fields and keeping created_at", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       const id = "00000000-0000-4000-8000-000000000001";
       await client`
         INSERT INTO tasks (id, title, description, status, priority, created_at, updated_at)
@@ -374,7 +351,7 @@ describe("PUT /tasks/:id", () => {
   });
 
   test("returns 409 when the ID belongs to a deleted task", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       const id = "00000000-0000-4000-8000-000000000001";
       await client`INSERT INTO tasks (id, title, deleted_at) VALUES (${id}, 'Gone', now())`;
 
@@ -390,7 +367,7 @@ describe("PUT /tasks/:id", () => {
   });
 
   test("requires a title, even when it is sent as null", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api("/tasks/00000000-0000-4000-8000-000000000001"), "PUT", {
         title: null,
       });
@@ -402,7 +379,7 @@ describe("PUT /tasks/:id", () => {
   });
 
   test("rejects an ID in the body", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const id = "00000000-0000-4000-8000-000000000001";
 
       const response = await sendJson(api(`/tasks/${id}`), "PUT", { id, title: "Water plants" });
@@ -412,7 +389,7 @@ describe("PUT /tasks/:id", () => {
   });
 
   test("returns 400 when the ID is not a UUID", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api("/tasks/abc"), "PUT", { title: "Water plants" });
 
       expect(response.status).toBe(400);
@@ -431,7 +408,7 @@ describe("PATCH /tasks/:id", () => {
   }
 
   test("updates only the fields sent and refreshes updated_at", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       await insertTask(client);
 
       const response = await sendJson(api(`/tasks/${id}`), "PATCH", {
@@ -454,7 +431,7 @@ describe("PATCH /tasks/:id", () => {
   });
 
   test("clears the description with an empty string and ignores null fields", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       await insertTask(client);
 
       const response = await sendJson(api(`/tasks/${id}`), "PATCH", {
@@ -478,7 +455,7 @@ describe("PATCH /tasks/:id", () => {
     ["an empty body", {}],
     ["a body with only null fields", { title: null, description: null }],
   ])("returns the task unchanged for %s", async (_, body) => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       await insertTask(client);
 
       const response = await sendJson(api(`/tasks/${id}`), "PATCH", body);
@@ -497,7 +474,7 @@ describe("PATCH /tasks/:id", () => {
   });
 
   test("returns 404 when the task does not exist or was deleted", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       const deleted = "00000000-0000-4000-8000-000000000002";
       await client`INSERT INTO tasks (id, title, deleted_at) VALUES (${deleted}, 'Gone', now())`;
 
@@ -509,7 +486,7 @@ describe("PATCH /tasks/:id", () => {
   });
 
   test("returns 404 for an empty body when the task does not exist", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await sendJson(api(`/tasks/${id}`), "PATCH", {});
 
       expect(response.status).toBe(404);
@@ -522,7 +499,7 @@ describe("PATCH /tasks/:id", () => {
     ["a read-only field", { updated_at: "2026-01-01T00:00:00Z" }, "#/updated_at"],
     ["a read-only field set to null", { created_at: null }, "#/created_at"],
   ])("rejects %s", async (_, body, pointer) => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       await insertTask(client);
 
       const response = await sendJson(api(`/tasks/${id}`), "PATCH", body);
@@ -538,7 +515,7 @@ describe("DELETE /tasks/:id", () => {
   const id = "00000000-0000-4000-8000-000000000001";
 
   test("deletes the task, which then disappears from every endpoint", async () => {
-    await withTaskServer(async (api, client) => {
+    await withServer(async (api, client) => {
       await client`INSERT INTO tasks (id, title) VALUES (${id}, 'Done soon')`;
 
       const response = await fetch(api(`/tasks/${id}`), { method: "DELETE" });
@@ -552,7 +529,7 @@ describe("DELETE /tasks/:id", () => {
   });
 
   test("returns 404 when the task does not exist", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api(`/tasks/${id}`), { method: "DELETE" });
 
       expect(response.status).toBe(404);
@@ -561,7 +538,7 @@ describe("DELETE /tasks/:id", () => {
   });
 
   test("returns 400 when the ID is not a UUID", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api("/tasks/abc"), { method: "DELETE" });
 
       expect(response.status).toBe(400);
@@ -571,7 +548,7 @@ describe("DELETE /tasks/:id", () => {
 
 describe("routing and failures", () => {
   test("returns 404 problem details for an unknown route", async () => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api("/projects"));
 
       expect(response.status).toBe(404);
@@ -584,7 +561,7 @@ describe("routing and failures", () => {
     ["DELETE", "/tasks", "GET, POST"],
     ["POST", "/tasks/00000000-0000-4000-8000-000000000001", "GET, PUT, PATCH, DELETE"],
   ])("returns 405 with the allowed methods for %s %s", async (method, path, allow) => {
-    await withTaskServer(async (api) => {
+    await withServer(async (api) => {
       const response = await fetch(api(path), { method });
 
       expect(response.status).toBe(405);

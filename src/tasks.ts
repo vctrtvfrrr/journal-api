@@ -5,17 +5,11 @@ import { z } from "zod";
 import { readBody } from "./body";
 import { problem } from "./problem";
 import { tasks } from "./schema";
+import { trimWhitespace } from "./text";
 
 const { deleted_at: _, ...taskFields } = getColumns(tasks);
 
 const writableFields = { title: true, description: true, status: true, priority: true } as const;
-
-// PostgreSQL's [:space:] (used by tasks_title_not_blank) also matches U+0085, which String.trim() keeps.
-const EDGE_WHITESPACE = /^[\s\u0085]+|[\s\u0085]+$/g;
-
-function trimWhitespace(text: string) {
-  return text.replace(EDGE_WHITESPACE, "");
-}
 
 const fieldRules = {
   title: (schema: z.ZodString) => schema.overwrite(trimWhitespace).min(1).max(200),
