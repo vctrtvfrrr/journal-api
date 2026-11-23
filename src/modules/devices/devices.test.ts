@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { TEST_PASSWORD } from "../test/password";
-import { masterPasswordHash } from "./auth";
-import { errorPointers, login, request, withServer } from "../test/server";
+import { TEST_PASSWORD } from "../../../test/password";
+import { masterPasswordHash } from "../../config";
+import { errorPointers, login, request, withServer } from "../../../test/api";
 
 interface DeviceBody {
   id: string;

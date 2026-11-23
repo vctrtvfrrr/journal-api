@@ -1,18 +1,18 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { z } from "zod";
-import { readBody } from "./body";
-import { isActiveNotebook, notebookNotFound } from "./notebooks";
+import { readBody } from "../../http/body";
+import { isActiveNotebook, notebookNotFound } from "../notebooks/notebooks.routes";
 import {
   formatPartialDate,
   isInFuture,
   isRealMoment,
   parsePartialDate,
   type StoredDate,
-} from "./partial-date";
-import { problem } from "./problem";
-import { notes } from "./schema";
-import { trimWhitespace } from "./text";
+} from "../../lib/partial-date";
+import { problem } from "../../http/problem";
+import { notes } from "./notes.table";
+import { trimWhitespace } from "../../lib/text";
 
 const PAGE_SIZE = 50;
 

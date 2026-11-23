@@ -1,10 +1,10 @@
 import { and, asc, DrizzleQueryError, eq, isNull, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { z } from "zod";
-import { readBody } from "./body";
-import { problem } from "./problem";
-import { NOTEBOOKS_ACTIVE_NAME, notebooks } from "./schema";
-import { trimWhitespace } from "./text";
+import { readBody } from "../../http/body";
+import { problem } from "../../http/problem";
+import { NOTEBOOKS_ACTIVE_NAME, notebooks } from "./notebooks.table";
+import { trimWhitespace } from "../../lib/text";
 
 const notebookFields = {
   id: notebooks.id,

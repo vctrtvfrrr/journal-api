@@ -1,6 +1,6 @@
 import type { SQL } from "bun";
 import { describe, expect, test } from "bun:test";
-import { type Api, errorPointers, request, sendJson, withServer } from "../test/server";
+import { type Api, errorPointers, request, sendJson, withServer } from "../../../test/api";
 
 interface NoteBody {
   id: string;

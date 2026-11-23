@@ -1,8 +1,8 @@
 import type { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
-import { masterPasswordHash } from "../src/auth";
-import { connectDatabase } from "../src/db";
-import { serve } from "../src/main";
+import { masterPasswordHash } from "../src/config";
+import { connectDatabase } from "../src/db/client";
+import { serve } from "../src/server";
 import { TEST_PASSWORD } from "./password";
 
 export type Api = (path: string) => URL;

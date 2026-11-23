@@ -2,10 +2,10 @@ import { and, asc, desc, eq, getColumns, isNull, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { createInsertSchema, createUpdateSchema } from "drizzle-orm/zod";
 import { z } from "zod";
-import { readBody } from "./body";
-import { problem } from "./problem";
-import { tasks } from "./schema";
-import { trimWhitespace } from "./text";
+import { readBody } from "../../http/body";
+import { problem } from "../../http/problem";
+import { tasks } from "./tasks.table";
+import { trimWhitespace } from "../../lib/text";
 
 const { deleted_at: _, ...taskFields } = getColumns(tasks);
 

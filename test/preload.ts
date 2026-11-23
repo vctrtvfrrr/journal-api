@@ -1,6 +1,6 @@
 import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
-import { runMigrations } from "../src/migrate";
+import { runMigrations } from "../src/db/migrate";
 import { TEST_PASSWORD } from "./password";
 
 const TEST_DATABASE = "journal_test";

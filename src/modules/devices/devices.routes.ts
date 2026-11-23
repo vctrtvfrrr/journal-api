@@ -1,12 +1,12 @@
 import { asc, eq } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { z } from "zod";
-import { type Authenticator, generateToken, hashToken } from "./auth";
-import { readBody } from "./body";
+import { type Authenticator, generateToken, hashToken } from "../../http/auth";
+import { readBody } from "../../http/body";
 import { clientAddress, loginLimiter } from "./login-limiter";
-import { problem } from "./problem";
-import { devices } from "./schema";
-import { trimWhitespace } from "./text";
+import { problem } from "../../http/problem";
+import { devices } from "./devices.table";
+import { trimWhitespace } from "../../lib/text";
 
 const deviceFields = {
   id: devices.id,

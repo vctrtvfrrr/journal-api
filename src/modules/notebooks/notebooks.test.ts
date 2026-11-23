@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { errorPointers, request, sendJson, withServer } from "../test/server";
+import { errorPointers, request, sendJson, withServer } from "../../../test/api";
 
 interface NotebookBody {
   id: string;

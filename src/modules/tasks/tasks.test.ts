@@ -1,9 +1,9 @@
 import { SQL } from "bun";
 import { describe, expect, test } from "bun:test";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
-import { masterPasswordHash } from "./auth";
-import { serve } from "./main";
-import { request, sendJson, withServer } from "../test/server";
+import { masterPasswordHash } from "../../config";
+import { serve } from "../../server";
+import { request, sendJson, withServer } from "../../../test/api";
 
 interface TaskBody {
   id: string;

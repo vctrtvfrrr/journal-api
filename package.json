@@ -12,7 +12,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "db:generate": "bun --bun drizzle-kit generate",
-    "db:migrate": "bun src/migrate.ts",
+    "db:migrate": "bun src/db/migrate.ts",
     "hash-password": "bun scripts/hash-password.ts"
   },
   "dependencies": {
