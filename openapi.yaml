@@ -3,7 +3,9 @@ info:
   title: Journal API
   version: 0.1.0
   description: |-
-    API de tarefas, cadernos e notas de um único usuário, sem autenticação.
+    API de tarefas, cadernos e notas de um único usuário.
+
+    Toda rota exige `Authorization: Bearer <token>`, exceto o login (`POST /devices`). O token sai do login com a senha mestra, vale para um dispositivo e não expira; ele só deixa de valer quando o dispositivo é revogado em `DELETE /devices/{id}`. Sem token, com token desconhecido ou revogado, a resposta é 401 com o header `WWW-Authenticate`, inclusive em rotas inexistentes.
 
     Corpos de requisição precisam de `Content-Type: application/json`. Em qualquer campo gravável, `null` equivale a omitir o campo. Campos desconhecidos ou somente leitura (`id`, `created_at`, `updated_at`, `deleted_at`) são rejeitados com 400, mesmo com valor `null`.
 
@@ -11,7 +13,8 @@ info:
 servers:
   - url: http://localhost:3000
     description: Desenvolvimento local
-security: []
+security:
+  - bearerAuth: []
 tags:
   - name: Tasks
     description: Tarefas com título, descrição, status e prioridade.
@@ -19,6 +22,8 @@ tags:
     description: Cadernos que agrupam as notas, como Diário ou Plantas.
   - name: Notes
     description: Notas em markdown, com data parcial, na linha do tempo do seu caderno.
+  - name: Devices
+    description: Dispositivos autenticados com a senha mestra. Cada login cria um dispositivo com o próprio token.
 paths:
   /tasks:
     get:
@@ -35,6 +40,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Task"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     post:
@@ -66,6 +73,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /tasks/{id}:
@@ -86,6 +95,8 @@ paths:
           $ref: "#/components/responses/InvalidTaskId"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     put:
@@ -136,6 +147,8 @@ paths:
                 detail: Task 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90 was deleted.
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     patch:
@@ -167,6 +180,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     delete:
@@ -181,6 +196,8 @@ paths:
           $ref: "#/components/responses/InvalidTaskId"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /notebooks:
@@ -198,6 +215,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Notebook"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     post:
@@ -229,6 +248,8 @@ paths:
           $ref: "#/components/responses/NotebookNameTaken"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /notebooks/{id}:
@@ -249,6 +270,8 @@ paths:
           $ref: "#/components/responses/InvalidNotebookId"
         "404":
           $ref: "#/components/responses/NotebookNotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     put:
@@ -305,6 +328,8 @@ paths:
                     detail: A notebook named Plantas already exists.
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     patch:
@@ -335,6 +360,8 @@ paths:
           $ref: "#/components/responses/NotebookNameTaken"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     delete:
@@ -352,6 +379,8 @@ paths:
           $ref: "#/components/responses/InvalidNotebookId"
         "404":
           $ref: "#/components/responses/NotebookNotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /notes:
@@ -400,6 +429,8 @@ paths:
           $ref: "#/components/responses/InvalidTimelineQuery"
         "404":
           $ref: "#/components/responses/NotebookNotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     post:
@@ -431,6 +462,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /notes/{id}:
@@ -451,6 +484,8 @@ paths:
           $ref: "#/components/responses/InvalidNoteId"
         "404":
           $ref: "#/components/responses/NoteNotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     put:
@@ -499,6 +534,8 @@ paths:
                 detail: Note 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90 was deleted.
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     patch:
@@ -530,6 +567,8 @@ paths:
           $ref: "#/components/responses/NoteNotFound"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
     delete:
@@ -544,10 +583,102 @@ paths:
           $ref: "#/components/responses/InvalidNoteId"
         "404":
           $ref: "#/components/responses/NoteNotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /devices:
+    post:
+      tags: [Devices]
+      operationId: login
+      summary: Autentica um dispositivo
+      description: |-
+        Confere a senha mestra e cria um dispositivo com um token novo. O token aparece só nesta resposta; o servidor guarda apenas o hash dele. O `User-Agent` da requisição fica registrado no dispositivo.
+
+        Depois de 5 senhas erradas em 15 minutos, o IP do cliente recebe 429 até a falha mais antiga sair da janela, mesmo com a senha certa. O IP é a última entrada do `X-Forwarded-For`, que o proxy reverso preenche. Logins bem-sucedidos não contam.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+            example:
+              password: minha senha mestra
+              name: Notebook
+      responses:
+        "201":
+          description: Dispositivo autenticado.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthenticatedDevice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/WrongPassword"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyLogins"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    get:
+      tags: [Devices]
+      operationId: listDevices
+      summary: Lista os dispositivos autenticados
+      description: Retorna todos os dispositivos com acesso, em ordem de login. O dispositivo que fez a requisição vem com `current` verdadeiro. Os tokens nunca aparecem.
+      responses:
+        "200":
+          description: Lista de dispositivos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ListedDevice"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /devices/{id}:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    delete:
+      tags: [Devices]
+      operationId: revokeDevice
+      summary: Revoga um dispositivo
+      description: Apaga o dispositivo, e o token dele deixa de valer na hora. Com o ID do próprio dispositivo, funciona como logout.
+      responses:
+        "204":
+          description: Dispositivo revogado.
+        "400":
+          $ref: "#/components/responses/InvalidDeviceId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/DeviceNotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token opaco no formato `jrnl_` seguido de 43 caracteres base64url, obtido em `POST /devices`.
   parameters:
+    DeviceId:
+      name: id
+      in: path
+      required: true
+      description: UUID do dispositivo.
+      schema:
+        type: string
+        format: uuid
+      example: 0190f3a3-1111-7000-8000-0000000de71c
     TaskId:
       name: id
       in: path
@@ -785,6 +916,65 @@ components:
           anyOf:
             - $ref: "#/components/schemas/PartialDate"
             - type: "null"
+    LoginInput:
+      type: object
+      additionalProperties: false
+      required: [password, name]
+      properties:
+        password:
+          type: string
+          minLength: 1
+          description: A senha mestra.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Nome do dispositivo, como Notebook ou iPhone. Espaços nas pontas são removidos, e o limite vale depois disso. Nomes repetidos são aceitos.
+    Device:
+      type: object
+      required: [id, name, user_agent, created_at, last_used_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        user_agent:
+          type: [string, "null"]
+          description: O `User-Agent` enviado no login.
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: Último uso do token, com resolução de 1 minuto.
+    AuthenticatedDevice:
+      allOf:
+        - $ref: "#/components/schemas/Device"
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              pattern: ^jrnl_[A-Za-z0-9_-]{43}$
+              description: Guarde o token; ele não volta a aparecer.
+      example:
+        id: 0190f3a3-1111-7000-8000-0000000de71c
+        name: Notebook
+        user_agent: journal-tui/1.0
+        created_at: "2026-11-23T14:00:00.000Z"
+        last_used_at: "2026-11-23T14:00:00.000Z"
+        token: jrnl_q3V0bnVsbC1leGFtcGxlLXRva2VuLW5vdC1yZWFsMDA
+    ListedDevice:
+      allOf:
+        - $ref: "#/components/schemas/Device"
+        - type: object
+          required: [current]
+          properties:
+            current:
+              type: boolean
+              description: Verdadeiro para o dispositivo que fez a requisição.
     Problem:
       type: object
       description: Problem details (RFC 9457).
@@ -959,6 +1149,71 @@ components:
             title: Unsupported Media Type
             status: 415
             detail: The request body must have the application/json content type.
+    Unauthorized:
+      description: Falta o token Bearer, ou ele é desconhecido ou foi revogado. O header `WWW-Authenticate` traz `error="invalid_token"` quando havia token.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+          example: Bearer realm="journal", error="invalid_token"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: The token is invalid or was revoked.
+    WrongPassword:
+      description: A senha mestra está errada. Conta como falha para o limite de tentativas.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: The password is incorrect.
+    TooManyLogins:
+      description: O IP do cliente errou a senha 5 vezes nos últimos 15 minutos.
+      headers:
+        Retry-After:
+          description: Segundos até a próxima tentativa ser aceita.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: Too many failed logins. Try again later.
+    InvalidDeviceId:
+      description: O ID do caminho não é um UUID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: Device ID must be a UUID.
+    DeviceNotFound:
+      description: O dispositivo não existe ou já foi revogado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: Device 0190f3a3-1111-7000-8000-0000000de71c does not exist.
     InternalServerError:
       description: Erro inesperado. A resposta não expõe detalhes internos.
       content:

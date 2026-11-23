@@ -1,16 +1,35 @@
 import type { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
+import { masterPasswordHash } from "../src/auth";
 import { connectDatabase } from "../src/db";
 import { serve } from "../src/main";
+import { TEST_PASSWORD } from "./password";
 
 export type Api = (path: string) => URL;
 
+let token: string | undefined;
+
+export function request(url: URL, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  return fetch(url, { ...init, headers });
+}
+
 export function sendJson(url: URL, method: string, body: unknown) {
-  return fetch(url, {
+  return request(url, {
     method,
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+export async function login(api: Api, name = "Test device") {
+  const response = await fetch(api("/devices"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password: TEST_PASSWORD, name }),
+  });
+  return (await response.json()) as { id: string; token: string };
 }
 
 export async function withServer(run: (api: Api, client: SQL) => Promise<void>) {
@@ -19,9 +38,16 @@ export async function withServer(run: (api: Api, client: SQL) => Promise<void>) 
 
   await client`BEGIN`;
   try {
-    using server = serve(drizzle({ client }), { hostname: "127.0.0.1", port: 0 });
-    await run((path) => new URL(path, server.url), client);
+    using server = serve(drizzle({ client }), {
+      passwordHash: masterPasswordHash(),
+      hostname: "127.0.0.1",
+      port: 0,
+    });
+    const api: Api = (path) => new URL(path, server.url);
+    token = (await login(api)).token;
+    await run(api, client);
   } finally {
+    token = undefined;
     await client`ROLLBACK`;
   }
 }

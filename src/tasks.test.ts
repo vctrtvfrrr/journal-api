@@ -1,8 +1,9 @@
 import { SQL } from "bun";
 import { describe, expect, test } from "bun:test";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
+import { masterPasswordHash } from "./auth";
 import { serve } from "./main";
-import { sendJson, withServer } from "../test/server";
+import { request, sendJson, withServer } from "../test/server";
 
 interface TaskBody {
   id: string;
@@ -17,7 +18,7 @@ interface TaskBody {
 describe("GET /tasks", () => {
   test("returns an empty JSON array when there are no tasks", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/tasks"));
+      const response = await request(api("/tasks"));
 
       expect(response.status).toBe(200);
       expect(response.headers.get("content-type")).toContain("application/json");
@@ -43,7 +44,7 @@ describe("GET /tasks", () => {
         (${first}, 'First', 'Details', 'doing', 1, '2026-01-02T11:00:00-03:00', '2026-01-02T15:00:00Z', NULL)
     `;
 
-      const response = await fetch(api("/tasks"));
+      const response = await request(api("/tasks"));
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual([
         {
@@ -72,7 +73,7 @@ describe("GET /tasks/:id", () => {
         VALUES (${id}, 'Write report', 'Q3 numbers', 'doing', 2, '2026-01-02T14:00:00Z', '2026-01-03T09:30:00Z')
       `;
 
-      const response = await fetch(api(`/tasks/${id}`));
+      const response = await request(api(`/tasks/${id}`));
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
@@ -91,7 +92,7 @@ describe("GET /tasks/:id", () => {
     await withServer(async (api) => {
       const id = "00000000-0000-4000-8000-000000000009";
 
-      const response = await fetch(api(`/tasks/${id}`));
+      const response = await request(api(`/tasks/${id}`));
 
       expect(response.status).toBe(404);
       expect(response.headers.get("content-type")).toBe("application/problem+json");
@@ -109,7 +110,7 @@ describe("GET /tasks/:id", () => {
       const id = "00000000-0000-4000-8000-000000000001";
       await client`INSERT INTO tasks (id, title, deleted_at) VALUES (${id}, 'Gone', now())`;
 
-      const response = await fetch(api(`/tasks/${id}`));
+      const response = await request(api(`/tasks/${id}`));
 
       expect(response.status).toBe(404);
     });
@@ -117,7 +118,7 @@ describe("GET /tasks/:id", () => {
 
   test("returns 400 problem details when the ID is not a UUID", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/tasks/abc"));
+      const response = await request(api("/tasks/abc"));
 
       expect(response.status).toBe(400);
       expect(response.headers.get("content-type")).toBe("application/problem+json");
@@ -132,7 +133,7 @@ describe("GET /tasks/:id", () => {
 describe("POST /tasks", () => {
   test("creates a task with a server-generated UUIDv7 and returns its location", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/tasks"), {
+      const response = await request(api("/tasks"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -158,7 +159,7 @@ describe("POST /tasks", () => {
       });
       expect(response.headers.get("location")).toBe(`/tasks/${task.id}`);
 
-      const stored = await fetch(api(`/tasks/${task.id}`));
+      const stored = await request(api(`/tasks/${task.id}`));
       expect(await stored.json()).toEqual(task);
     });
   });
@@ -252,7 +253,7 @@ describe("POST /tasks", () => {
 
   test("returns 415 when the body is not JSON", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/tasks"), {
+      const response = await request(api("/tasks"), {
         method: "POST",
         headers: { "content-type": "text/plain" },
         body: JSON.stringify({ title: "Buy milk" }),
@@ -265,7 +266,7 @@ describe("POST /tasks", () => {
 
   test("accepts a JSON content type with parameters", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/tasks"), {
+      const response = await request(api("/tasks"), {
         method: "POST",
         headers: { "content-type": "Application/JSON; charset=utf-8" },
         body: JSON.stringify({ title: "Buy milk" }),
@@ -277,7 +278,7 @@ describe("POST /tasks", () => {
 
   test("returns 400 when the JSON is malformed", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/tasks"), {
+      const response = await request(api("/tasks"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{ title:",
@@ -320,7 +321,7 @@ describe("PUT /tasks/:id", () => {
         priority: 2,
       });
 
-      const stored = await fetch(api(`/tasks/${id}`));
+      const stored = await request(api(`/tasks/${id}`));
       expect(await stored.json()).toEqual(task);
     });
   });
@@ -518,19 +519,19 @@ describe("DELETE /tasks/:id", () => {
     await withServer(async (api, client) => {
       await client`INSERT INTO tasks (id, title) VALUES (${id}, 'Done soon')`;
 
-      const response = await fetch(api(`/tasks/${id}`), { method: "DELETE" });
+      const response = await request(api(`/tasks/${id}`), { method: "DELETE" });
 
       expect(response.status).toBe(204);
       expect(await response.text()).toBe("");
-      expect((await fetch(api(`/tasks/${id}`))).status).toBe(404);
-      expect(await (await fetch(api("/tasks"))).json()).toEqual([]);
-      expect((await fetch(api(`/tasks/${id}`), { method: "DELETE" })).status).toBe(404);
+      expect((await request(api(`/tasks/${id}`))).status).toBe(404);
+      expect(await (await request(api("/tasks"))).json()).toEqual([]);
+      expect((await request(api(`/tasks/${id}`), { method: "DELETE" })).status).toBe(404);
     });
   });
 
   test("returns 404 when the task does not exist", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api(`/tasks/${id}`), { method: "DELETE" });
+      const response = await request(api(`/tasks/${id}`), { method: "DELETE" });
 
       expect(response.status).toBe(404);
       expect(response.headers.get("content-type")).toBe("application/problem+json");
@@ -539,7 +540,7 @@ describe("DELETE /tasks/:id", () => {
 
   test("returns 400 when the ID is not a UUID", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/tasks/abc"), { method: "DELETE" });
+      const response = await request(api("/tasks/abc"), { method: "DELETE" });
 
       expect(response.status).toBe(400);
     });
@@ -549,7 +550,7 @@ describe("DELETE /tasks/:id", () => {
 describe("routing and failures", () => {
   test("returns 404 problem details for an unknown route", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/projects"));
+      const response = await request(api("/projects"));
 
       expect(response.status).toBe(404);
       expect(response.headers.get("content-type")).toBe("application/problem+json");
@@ -562,7 +563,7 @@ describe("routing and failures", () => {
     ["POST", "/tasks/00000000-0000-4000-8000-000000000001", "GET, PUT, PATCH, DELETE"],
   ])("returns 405 with the allowed methods for %s %s", async (method, path, allow) => {
     await withServer(async (api) => {
-      const response = await fetch(api(path), { method });
+      const response = await request(api(path), { method });
 
       expect(response.status).toBe(405);
       expect(response.headers.get("allow")).toBe(allow);
@@ -573,9 +574,15 @@ describe("routing and failures", () => {
   test("returns 500 problem details without internal details when the database fails", async () => {
     const client = new SQL(Bun.env.DATABASE_URL!);
     await client.close();
-    using server = serve(drizzle({ client }), { hostname: "127.0.0.1", port: 0 });
+    using server = serve(drizzle({ client }), {
+      passwordHash: masterPasswordHash(),
+      hostname: "127.0.0.1",
+      port: 0,
+    });
 
-    const response = await fetch(new URL("/tasks", server.url));
+    const response = await fetch(new URL("/tasks", server.url), {
+      headers: { authorization: "Bearer jrnl_any" },
+    });
 
     expect(response.status).toBe(500);
     expect(response.headers.get("content-type")).toBe("application/problem+json");

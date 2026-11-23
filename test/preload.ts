@@ -1,6 +1,7 @@
 import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { runMigrations } from "../src/migrate";
+import { TEST_PASSWORD } from "./password";
 
 const TEST_DATABASE = "journal_test";
 
@@ -22,3 +23,9 @@ try {
 }
 
 Bun.env.DATABASE_URL = testUrl.href;
+
+Bun.env.MASTER_PASSWORD_HASH = await Bun.password.hash(TEST_PASSWORD, {
+  algorithm: "argon2id",
+  memoryCost: 1024,
+  timeCost: 1,
+});

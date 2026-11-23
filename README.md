@@ -6,12 +6,33 @@
 bun install
 docker compose -f compose.dev.yml up -d --wait
 export DATABASE_URL=postgres://journal:journal@localhost:5432/journal
+bun run --silent hash-password >> .env
 bun run dev
 ```
 
+The server refuses to start without `MASTER_PASSWORD_HASH`, the argon2id hash of the master password. `bun run hash-password` asks for the password without echoing it and prints the line for `.env`, with each `$` escaped as `\$`, because Bun expands `$` in `.env` values, even inside quotes. In Docker Compose, escape each `$` as `$$` instead.
+
 Both `bun run dev` and `bun run start` run migrations before the HTTP server starts. If a migration fails, the application exits with an error.
 
-Get the task list with `curl http://localhost:3000/tasks` and the notebooks with `curl http://localhost:3000/notebooks`. Get the note timeline of one notebook with `curl -i "http://localhost:3000/notes?notebook=<notebook UUID>"`.
+Log in to get a device token, then send it in the `Authorization` header:
+
+```bash
+curl -X POST http://localhost:3000/devices -H "content-type: application/json" -d '{"password": "<master password>", "name": "Terminal"}'
+```
+
+Get the task list with `curl -H "authorization: Bearer <token>" http://localhost:3000/tasks` and the notebooks with `curl -H "authorization: Bearer <token>" http://localhost:3000/notebooks`. Get the note timeline of one notebook with `curl -i -H "authorization: Bearer <token>" "http://localhost:3000/notes?notebook=<notebook UUID>"`.
+
+## Authentication
+
+Every endpoint except `POST /devices` requires `Authorization: Bearer <token>`. A missing, unknown or revoked token returns 401 with a `WWW-Authenticate` header, also on unknown paths.
+
+| Method   | Path           | Result                                                                                                       |
+| -------- | -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `POST`   | `/devices`     | Logs a device in with `password` and `name`. Returns 201, `Location` and the token, which appears only here. |
+| `GET`    | `/devices`     | Lists the logged-in devices in login order. `current` marks the calling device.                              |
+| `DELETE` | `/devices/:id` | Revokes the device. Its token stops working at once. Returns 204.                                            |
+
+The `name` is 1 to 50 characters after trimming, and duplicates are allowed. Tokens do not expire. The server stores only their SHA-256 hash, and `last_used_at` has a resolution of one minute. After 5 wrong passwords in 15 minutes, the client IP gets 429 with `Retry-After`, even with the right password. The client IP is the last `X-Forwarded-For` entry, which the reverse proxy (Traefik) sets. Publish the API port only to Traefik: a client that reaches the API directly can forge that header and bypass the limit. The limit lives in memory, so it assumes a single API instance and resets on restart. Changing the master password does not revoke the devices.
 
 ## Endpoints
 
@@ -56,4 +77,4 @@ The OpenAPI 3.1 description of these endpoints is in [`openapi.yaml`](openapi.ya
 
 Start the local PostgreSQL service and set `DATABASE_URL` as shown above. Then run `bun test`.
 
-Before the tests start, the preload script recreates the `journal_test` database on the same server and applies the migrations. Each test rolls back its transaction.
+Before the tests start, the preload script recreates the `journal_test` database on the same server, applies the migrations and sets `MASTER_PASSWORD_HASH` to a cheap hash of a test password. Each test logs a device in and rolls back its transaction.

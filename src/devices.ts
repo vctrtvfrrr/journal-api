@@ -1,0 +1,90 @@
+import { asc, eq } from "drizzle-orm";
+import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
+import { z } from "zod";
+import { type Authenticator, generateToken, hashToken } from "./auth";
+import { readBody } from "./body";
+import { clientAddress, loginLimiter } from "./login-limiter";
+import { problem } from "./problem";
+import { devices } from "./schema";
+import { trimWhitespace } from "./text";
+
+const deviceFields = {
+  id: devices.id,
+  name: devices.name,
+  user_agent: devices.user_agent,
+  created_at: devices.created_at,
+  last_used_at: devices.last_used_at,
+};
+
+const loginSchema = z
+  .object({
+    password: z.string().min(1),
+    name: z.string().overwrite(trimWhitespace).min(1).max(50),
+  })
+  .strict();
+
+export function deviceRoutes(db: BunSQLDatabase, passwordHash: string, auth: Authenticator) {
+  const limiter = loginLimiter();
+
+  return {
+    "/devices": {
+      async POST(request: Request, server: Bun.Server<undefined>) {
+        const input = await readBody(request, loginSchema);
+        if (input instanceof Response) return input;
+
+        const attempt = limiter.attempt(clientAddress(request, server));
+        if ("retryAfterSeconds" in attempt) {
+          const response = problem(429, "Too many failed logins. Try again later.");
+          response.headers.set("retry-after", String(attempt.retryAfterSeconds));
+          return response;
+        }
+
+        if (!(await Bun.password.verify(input.password, passwordHash))) {
+          return problem(401, "The password is incorrect.");
+        }
+        attempt.succeeded();
+
+        const token = generateToken();
+        const [device] = await db
+          .insert(devices)
+          .values({
+            id: Bun.randomUUIDv7(),
+            name: input.name,
+            token_hash: hashToken(token),
+            user_agent: request.headers.get("user-agent"),
+          })
+          .returning(deviceFields);
+
+        return Response.json(
+          { ...device!, token },
+          { status: 201, headers: { location: `/devices/${device!.id}` } },
+        );
+      },
+      GET: auth.guard(async (request) => {
+        const rows = await db
+          .select(deviceFields)
+          .from(devices)
+          .orderBy(asc(devices.created_at), asc(devices.id));
+
+        const currentId = auth.currentDeviceId(request);
+        return Response.json(
+          rows.map((device) => ({ ...device, current: device.id === currentId })),
+        );
+      }),
+    },
+    "/devices/:id": {
+      DELETE: auth.guard(async (request: Bun.BunRequest<"/devices/:id">) => {
+        const id = z.uuid().safeParse(request.params.id);
+        if (!id.success) return problem(400, "Device ID must be a UUID.");
+
+        const [device] = await db
+          .delete(devices)
+          .where(eq(devices.id, id.data))
+          .returning({ id: devices.id });
+
+        if (!device) return problem(404, `Device ${id.data} does not exist.`);
+        return new Response(null, { status: 204 });
+      }),
+    },
+  };
+}

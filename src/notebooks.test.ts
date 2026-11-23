@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { errorPointers, sendJson, withServer } from "../test/server";
+import { errorPointers, request, sendJson, withServer } from "../test/server";
 
 interface NotebookBody {
   id: string;
@@ -26,7 +26,7 @@ describe("POST /notebooks", () => {
         updated_at: notebook.created_at,
       });
       expect(response.headers.get("location")).toBe(`/notebooks/${notebook.id}`);
-      expect(await (await fetch(api(`/notebooks/${notebook.id}`))).json()).toEqual(notebook);
+      expect(await (await request(api(`/notebooks/${notebook.id}`))).json()).toEqual(notebook);
     });
   });
 
@@ -62,7 +62,7 @@ describe("POST /notebooks", () => {
       const first = (await (
         await sendJson(api("/notebooks"), "POST", { name: "Plantas" })
       ).json()) as NotebookBody;
-      await fetch(api(`/notebooks/${first.id}`), { method: "DELETE" });
+      await request(api(`/notebooks/${first.id}`), { method: "DELETE" });
 
       const response = await sendJson(api("/notebooks"), "POST", { name: "Plantas" });
 
@@ -81,7 +81,7 @@ describe("GET /notebooks", () => {
           ('00000000-0000-4000-8000-000000000003', 'Velho', '2026-01-03T10:00:00Z', now())
       `;
 
-      const response = await fetch(api("/notebooks"));
+      const response = await request(api("/notebooks"));
 
       expect(response.status).toBe(200);
       expect(((await response.json()) as NotebookBody[]).map((notebook) => notebook.name)).toEqual([
@@ -99,7 +99,7 @@ describe("GET /notebooks/:id", () => {
       await client`INSERT INTO notebooks (id, name, deleted_at) VALUES (${archived}, 'Velho', now())`;
 
       for (const missing of [id, archived]) {
-        const response = await fetch(api(`/notebooks/${missing}`));
+        const response = await request(api(`/notebooks/${missing}`));
         expect(response.status).toBe(404);
         expect(await response.json()).toMatchObject({
           detail: `Notebook ${missing} does not exist.`,
@@ -110,7 +110,7 @@ describe("GET /notebooks/:id", () => {
 
   test("returns 400 when the ID is not a UUID", async () => {
     await withServer(async (api) => {
-      const response = await fetch(api("/notebooks/abc"));
+      const response = await request(api("/notebooks/abc"));
 
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ detail: "Notebook ID must be a UUID." });
@@ -219,14 +219,14 @@ describe("DELETE /notebooks/:id", () => {
         })
       ).json()) as { id: string };
 
-      const response = await fetch(api(`/notebooks/${notebook.id}`), { method: "DELETE" });
+      const response = await request(api(`/notebooks/${notebook.id}`), { method: "DELETE" });
 
       expect(response.status).toBe(204);
-      expect((await fetch(api(`/notebooks/${notebook.id}`))).status).toBe(404);
-      expect(await (await fetch(api("/notebooks"))).json()).toEqual([]);
-      expect((await fetch(api(`/notes?notebook=${notebook.id}`))).status).toBe(404);
-      expect((await fetch(api(`/notes/${note.id}`))).status).toBe(200);
-      expect((await fetch(api(`/notebooks/${notebook.id}`), { method: "DELETE" })).status).toBe(
+      expect((await request(api(`/notebooks/${notebook.id}`))).status).toBe(404);
+      expect(await (await request(api("/notebooks"))).json()).toEqual([]);
+      expect((await request(api(`/notes?notebook=${notebook.id}`))).status).toBe(404);
+      expect((await request(api(`/notes/${note.id}`))).status).toBe(200);
+      expect((await request(api(`/notebooks/${notebook.id}`), { method: "DELETE" })).status).toBe(
         404,
       );
     });

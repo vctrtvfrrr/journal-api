@@ -1,6 +1,6 @@
 import type { SQL } from "bun";
 import { describe, expect, test } from "bun:test";
-import { type Api, errorPointers, sendJson, withServer } from "../test/server";
+import { type Api, errorPointers, request, sendJson, withServer } from "../test/server";
 
 interface NoteBody {
   id: string;
@@ -68,7 +68,7 @@ function nextPath(response: Response) {
 describe("GET /notes", () => {
   test("returns an empty array without a next link when there are no notes", async () => {
     await withNotebook(async (api) => {
-      const response = await fetch(api(timeline));
+      const response = await request(api(timeline));
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual([]);
@@ -103,7 +103,7 @@ describe("GET /notes", () => {
         notebookId: otherNotebookId,
       });
 
-      const response = await fetch(api(timeline));
+      const response = await request(api(timeline));
 
       expect(response.status).toBe(200);
       const listed = (await response.json()) as NoteBody[];
@@ -140,7 +140,7 @@ describe("GET /notes", () => {
       const pageSizes: number[] = [];
       let path: string | null = timeline;
       while (path) {
-        const response = await fetch(api(path));
+        const response = await request(api(path));
         expect(response.status).toBe(200);
         const page = (await response.json()) as NoteBody[];
         pageSizes.push(page.length);
@@ -159,11 +159,11 @@ describe("GET /notes", () => {
         await insertNote(client, { id: noteId(index), date: "2026-03-15", precision: "day" });
       }
 
-      const first = await fetch(api(timeline));
+      const first = await request(api(timeline));
       const firstPage = (await first.json()) as NoteBody[];
-      await fetch(api(`/notes/${firstPage.at(-1)!.id}`), { method: "DELETE" });
+      await request(api(`/notes/${firstPage.at(-1)!.id}`), { method: "DELETE" });
 
-      const second = await fetch(api(nextPath(first)!));
+      const second = await request(api(nextPath(first)!));
       expect(((await second.json()) as NoteBody[]).map((note) => note.id)).toEqual([noteId(1)]);
       expect(nextPath(second)).toBeNull();
     });
@@ -175,7 +175,7 @@ describe("GET /notes", () => {
         await insertNote(client, { id: noteId(index), date: "2026-03-15", precision: "day" });
       }
 
-      const response = await fetch(api(timeline));
+      const response = await request(api(timeline));
 
       expect(((await response.json()) as NoteBody[]).length).toBe(50);
       expect(response.headers.get("link")).toBeNull();
@@ -193,7 +193,7 @@ describe("GET /notes", () => {
     ["an unknown notebook", `/notes?notebook=${id}`, 404, `Notebook ${id} does not exist.`],
   ])("rejects a notebook filter that is %s", async (_, path, status, detail) => {
     await withNotebook(async (api) => {
-      const response = await fetch(api(path));
+      const response = await request(api(path));
 
       expect(response.status).toBe(status);
       expect(response.headers.get("content-type")).toBe("application/problem+json");
@@ -205,7 +205,7 @@ describe("GET /notes", () => {
     await withNotebook(async (api, client) => {
       await client`UPDATE notebooks SET deleted_at = now() WHERE id = ${notebookId}`;
 
-      const response = await fetch(api(timeline));
+      const response = await request(api(timeline));
 
       expect(response.status).toBe(404);
     });
@@ -228,7 +228,7 @@ describe("GET /notes", () => {
     ],
   ])("returns 400 for a cursor that is %s", async (_, cursor) => {
     await withNotebook(async (api) => {
-      const response = await fetch(api(`${timeline}&cursor=${cursor}`));
+      const response = await request(api(`${timeline}&cursor=${cursor}`));
 
       expect(response.status).toBe(400);
       expect(response.headers.get("content-type")).toBe("application/problem+json");
@@ -242,7 +242,7 @@ describe("GET /notes/:id", () => {
     await withNotebook(async (api, client) => {
       await insertNote(client, { id, date: "2025-07-18 15:00", precision: "hour" });
 
-      const response = await fetch(api(`/notes/${id}`));
+      const response = await request(api(`/notes/${id}`));
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
@@ -267,7 +267,7 @@ describe("GET /notes/:id", () => {
       });
 
       for (const missing of [id, deleted]) {
-        const response = await fetch(api(`/notes/${missing}`));
+        const response = await request(api(`/notes/${missing}`));
         expect(response.status).toBe(404);
         expect(await response.json()).toMatchObject({ detail: `Note ${missing} does not exist.` });
       }
@@ -276,7 +276,7 @@ describe("GET /notes/:id", () => {
 
   test("returns 400 when the ID is not a UUID", async () => {
     await withNotebook(async (api) => {
-      const response = await fetch(api("/notes/abc"));
+      const response = await request(api("/notes/abc"));
 
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ detail: "Note ID must be a UUID." });
@@ -306,7 +306,7 @@ describe("POST /notes", () => {
         updated_at: note.created_at,
       });
       expect(response.headers.get("location")).toBe(`/notes/${note.id}`);
-      expect(await (await fetch(api(`/notes/${note.id}`))).json()).toEqual(note);
+      expect(await (await request(api(`/notes/${note.id}`))).json()).toEqual(note);
     });
   });
 
@@ -443,7 +443,7 @@ describe("POST /notes", () => {
 
   test("returns 415 when the body is not JSON", async () => {
     await withNotebook(async (api) => {
-      const response = await fetch(api("/notes"), {
+      const response = await request(api("/notes"), {
         method: "POST",
         headers: { "content-type": "text/plain" },
         body: JSON.stringify({ content: "Ok", date: "2025" }),
@@ -571,8 +571,8 @@ describe("PATCH /notes/:id", () => {
       });
 
       expect(await response.json()).toMatchObject({ notebook_id: otherNotebookId });
-      expect(await (await fetch(api(timeline))).json()).toEqual([]);
-      const other = await fetch(api(`/notes?notebook=${otherNotebookId}`));
+      expect(await (await request(api(timeline))).json()).toEqual([]);
+      const other = await request(api(`/notes?notebook=${otherNotebookId}`));
       expect(((await other.json()) as NoteBody[]).map((note) => note.id)).toEqual([id]);
     });
   });
@@ -624,12 +624,12 @@ describe("DELETE /notes/:id", () => {
     await withNotebook(async (api, client) => {
       await insertNote(client, { id, date: "2025-07-18", precision: "day" });
 
-      const response = await fetch(api(`/notes/${id}`), { method: "DELETE" });
+      const response = await request(api(`/notes/${id}`), { method: "DELETE" });
 
       expect(response.status).toBe(204);
-      expect((await fetch(api(`/notes/${id}`))).status).toBe(404);
-      expect(await (await fetch(api(timeline))).json()).toEqual([]);
-      expect((await fetch(api(`/notes/${id}`), { method: "DELETE" })).status).toBe(404);
+      expect((await request(api(`/notes/${id}`))).status).toBe(404);
+      expect(await (await request(api(timeline))).json()).toEqual([]);
+      expect((await request(api(`/notes/${id}`), { method: "DELETE" })).status).toBe(404);
     });
   });
 });
