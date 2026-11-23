@@ -1,0 +1,395 @@
+openapi: 3.1.0
+info:
+  title: Journal API
+  version: 0.1.0
+  description: |-
+    API de tarefas de um único usuário, sem autenticação.
+
+    Corpos de requisição precisam de `Content-Type: application/json`. Em qualquer campo gravável, `null` equivale a omitir o campo. Campos desconhecidos ou somente leitura (`id`, `created_at`, `updated_at`, `deleted_at`) são rejeitados com 400, mesmo com valor `null`.
+
+    Erros seguem a RFC 9457 (`application/problem+json`). Uma rota inexistente responde 404. Um método não suportado numa rota existente responde 405 com o header `Allow`.
+servers:
+  - url: http://localhost:3000
+    description: Desenvolvimento local
+security: []
+tags:
+  - name: Tasks
+    description: Tarefas com título, descrição, status e prioridade.
+paths:
+  /tasks:
+    get:
+      tags: [Tasks]
+      operationId: listTasks
+      summary: Lista as tarefas
+      description: Retorna todas as tarefas não excluídas, ordenadas por `priority` crescente, depois `created_at` decrescente, depois `id` crescente. Não há filtros nem paginação.
+      responses:
+        "200":
+          description: Lista de tarefas, vazia quando não há nenhuma.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Cria uma tarefa
+      description: Cria uma tarefa com ID gerado pelo servidor (UUIDv7). Campos omitidos recebem os valores padrão.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+            example:
+              title: Comprar leite
+              description: 2 litros
+              priority: 1
+      responses:
+        "201":
+          description: Tarefa criada.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /tasks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      tags: [Tasks]
+      operationId: getTask
+      summary: Obtém uma tarefa
+      responses:
+        "200":
+          description: A tarefa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/InvalidTaskId"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    put:
+      tags: [Tasks]
+      operationId: putTask
+      summary: Cria ou substitui uma tarefa
+      description: |-
+        Upsert com o ID escolhido pelo cliente.
+
+        Se o ID não existe, cria a tarefa (201). Se existe, substitui a tarefa inteira (200): campos omitidos ou `null` voltam ao padrão, e `created_at` é mantido. Se o ID pertence a uma tarefa excluída, responde 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+            example:
+              title: Regar as plantas
+              status: doing
+      responses:
+        "200":
+          description: Tarefa existente substituída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "201":
+          description: Tarefa criada com o ID informado.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: O ID pertence a uma tarefa excluída. Tarefas excluídas não são restauradas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: Task 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90 was deleted.
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    patch:
+      tags: [Tasks]
+      operationId: updateTask
+      summary: Altera parte de uma tarefa
+      description: |-
+        Altera só os campos enviados. Campos `null` são ignorados, e `description: ""` limpa a descrição.
+
+        Qualquer campo presente atualiza `updated_at`, mesmo que o valor não mude. Um corpo sem campos (`{}` ou só `null`) retorna a tarefa sem alterá-la.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskChanges"
+            example:
+              status: done
+      responses:
+        "200":
+          description: A tarefa depois da alteração.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [Tasks]
+      operationId: deleteTask
+      summary: Exclui uma tarefa
+      description: Exclusão lógica. A tarefa passa a responder 404 em todos os endpoints e some da listagem. Não há restauração.
+      responses:
+        "204":
+          description: Tarefa excluída.
+        "400":
+          $ref: "#/components/responses/InvalidTaskId"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+components:
+  parameters:
+    TaskId:
+      name: id
+      in: path
+      required: true
+      description: UUID da tarefa (RFC 9562, qualquer versão).
+      schema:
+        type: string
+        format: uuid
+      example: 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90
+  headers:
+    Location:
+      description: Caminho da tarefa criada.
+      schema:
+        type: string
+      example: /tasks/0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90
+  schemas:
+    TaskStatus:
+      type: string
+      enum: [todo, doing, done]
+      description: Qualquer status pode mudar para qualquer outro.
+    Task:
+      type: object
+      required: [id, title, description, status, priority, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: [string, "null"]
+          maxLength: 10000
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 1 é a prioridade mais alta.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      example:
+        id: 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90
+        title: Comprar leite
+        description: 2 litros
+        status: todo
+        priority: 1
+        created_at: "2026-11-22T14:00:00.000Z"
+        updated_at: "2026-11-22T14:00:00.000Z"
+    TaskInput:
+      type: object
+      description: Corpo de criação ou substituição. Campos omitidos ou `null` recebem o valor padrão.
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Obrigatório. Espaços nas pontas são removidos, e o limite vale depois disso.
+        description:
+          type: [string, "null"]
+          maxLength: 10000
+          default: null
+          description: Espaços nas pontas são removidos. Vazio ou só com espaços vira `null`.
+        status:
+          anyOf:
+            - $ref: "#/components/schemas/TaskStatus"
+            - type: "null"
+          default: todo
+        priority:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 5
+          default: 3
+    TaskChanges:
+      type: object
+      description: Campos a alterar. Campos omitidos ou `null` ficam como estão.
+      additionalProperties: false
+      properties:
+        title:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 200
+          description: Espaços nas pontas são removidos. Vazio ou só com espaços é rejeitado.
+        description:
+          type: [string, "null"]
+          maxLength: 10000
+          description: Espaços nas pontas são removidos. Vazio ou só com espaços limpa a descrição.
+        status:
+          anyOf:
+            - $ref: "#/components/schemas/TaskStatus"
+            - type: "null"
+        priority:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 5
+    Problem:
+      type: object
+      description: Problem details (RFC 9457).
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          const: about:blank
+        title:
+          type: string
+          description: Frase padrão do status HTTP.
+        status:
+          type: integer
+        detail:
+          type: string
+    ValidationProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required: [pointer, detail]
+      properties:
+        pointer:
+          type: string
+          description: JSON Pointer do campo inválido, como fragmento de URI.
+          example: "#/title"
+        detail:
+          type: string
+  responses:
+    BadRequest:
+      description: |-
+        Requisição inválida. Com campos inválidos, desconhecidos ou somente leitura, `errors` lista cada campo. Com JSON malformado ou ID que não é UUID, a resposta vem sem `errors`.
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/ValidationProblem"
+              - $ref: "#/components/schemas/Problem"
+          examples:
+            invalidFields:
+              summary: Campos inválidos
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The request body is invalid.
+                errors:
+                  - pointer: "#/title"
+                    detail: "Too small: expected string to have >=1 characters"
+                  - pointer: "#/color"
+                    detail: Unknown or read-only field.
+            malformedJson:
+              summary: JSON malformado
+              value:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The request body must be valid JSON.
+    InvalidTaskId:
+      description: O ID do caminho não é um UUID.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: Task ID must be a UUID.
+    NotFound:
+      description: A tarefa não existe ou foi excluída.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: Task 0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90 does not exist.
+    UnsupportedMediaType:
+      description: "O corpo não usa `Content-Type: application/json`."
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Unsupported Media Type
+            status: 415
+            detail: The request body must have the application/json content type.
+    InternalServerError:
+      description: Erro inesperado. A resposta não expõe detalhes internos.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: An unexpected error occurred.

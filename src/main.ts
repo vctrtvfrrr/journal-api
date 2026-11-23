@@ -1,26 +1,35 @@
-import { asc, desc, isNull } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { connectDatabase } from "./db";
 import { runMigrations } from "./migrate";
-import { tasks } from "./schema";
+import { problem } from "./problem";
+import { taskRoutes } from "./tasks";
 
 export function serve(db: BunSQLDatabase, options?: { hostname?: string; port?: number }) {
+  const routes = taskRoutes(db);
+
   return Bun.serve({
     ...options,
-    routes: {
-      "/tasks": {
-        async GET() {
-          const rows = await db
-            .select()
-            .from(tasks)
-            .where(isNull(tasks.deleted_at))
-            .orderBy(asc(tasks.priority), desc(tasks.created_at), asc(tasks.id));
+    routes,
+    fetch(request) {
+      const allowed = allowedMethods(routes, new URL(request.url).pathname);
+      if (!allowed) return problem(404, "The requested resource does not exist.");
 
-          return Response.json(rows);
-        },
-      },
+      const response = problem(405, `${request.method} is not allowed on this resource.`);
+      response.headers.set("allow", allowed.join(", "));
+      return response;
+    },
+    error(error) {
+      console.error(error);
+      return problem(500, "An unexpected error occurred.");
     },
   });
+}
+
+function allowedMethods(routes: Record<string, object>, pathname: string) {
+  for (const [path, handlers] of Object.entries(routes)) {
+    const pattern = new RegExp(`^${path.replaceAll(/:[^/]+/g, "[^/]+")}$`);
+    if (pattern.test(pathname)) return Object.keys(handlers);
+  }
 }
 
 if (import.meta.main) {

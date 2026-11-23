@@ -17,6 +17,8 @@ export const tasks = pgTable(
   },
   (table) => [
     check("tasks_title_not_blank", sql`${table.title} ~ '[^[:space:]]'`),
+    check("tasks_title_length", sql`char_length(${table.title}) <= 200`),
+    check("tasks_description_length", sql`char_length(${table.description}) <= 10000`),
     check("tasks_priority_range", sql`${table.priority} between 1 and 5`),
   ],
 );
