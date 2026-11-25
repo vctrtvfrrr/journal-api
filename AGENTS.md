@@ -32,6 +32,16 @@ test("hello world", () => {
 });
 ```
 
-## Contract and domain docs
+## Agent skills
 
-The API contract (`openapi.yaml`), the domain glossary (`GLOSSARY.md`) and the cross-repo ADRs live in the `journal-spec` repository, checked out at `spec/` as a git submodule. Read `spec/GLOSSARY.md` for domain vocabulary. Change the contract in `journal-spec`, not here.
+### Issue tracker
+
+Implementation issues live in Gitea (`vctrtvfrrr/journal-api`), accessed with `curl` and `$GITEA_TOKEN`; PRD and contract issues live in `vctrtvfrrr/journal-spec`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context, split across repos: glossary, contract and cross-repo ADRs in the `spec/` submodule (`journal-spec`); API-only ADRs in `docs/adr/`. See `docs/agents/domain.md`.
