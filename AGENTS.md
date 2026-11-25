@@ -31,3 +31,7 @@ test("hello world", () => {
   expect(1).toBe(1);
 });
 ```
+
+## Contract and domain docs
+
+The API contract (`openapi.yaml`), the domain glossary (`GLOSSARY.md`) and the cross-repo ADRs live in the `journal-spec` repository, checked out at `spec/` as a git submodule. Read `spec/GLOSSARY.md` for domain vocabulary. Change the contract in `journal-spec`, not here.

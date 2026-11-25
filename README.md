@@ -3,6 +3,7 @@
 ## Run locally
 
 ```bash
+git submodule update --init
 bun install
 docker compose -f compose.dev.yml up -d --wait
 export DATABASE_URL=postgres://journal:journal@localhost:5432/journal
@@ -71,7 +72,7 @@ A note has three writable fields, and all are required on `POST` and `PUT`: `not
 
 `GET /notes` requires the `notebook` query parameter. A missing or malformed value returns 400, and an unknown or archived notebook returns 404. The timeline orders notes by the start of their period, so a coarse note comes at the start of its period: `2026-08-04`, `2026-08`, `2026-05-10T10:30`, `2026-05`, `2026`.
 
-The OpenAPI 3.1 description of these endpoints is in [`docs/openapi.yaml`](docs/openapi.yaml).
+The OpenAPI 3.1 contract for these endpoints lives in the `journal-spec` repository, checked out as the `spec` submodule: [`spec/openapi.yaml`](spec/openapi.yaml).
 
 ## Run the integration tests
 
