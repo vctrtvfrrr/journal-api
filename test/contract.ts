@@ -86,10 +86,9 @@ export async function expectContractResponse(
     const header = resolve(`${declared!.pointer}${pointer("headers", name)}`)!;
     const value = response.headers.get(name);
     if (value === null) {
-      expect(
-        !header.required && name !== "Contract-Version",
-        `${method} ${path} ${response.status} must send ${name}.`,
-      ).toBe(true);
+      expect(header.required, `${method} ${path} ${response.status} must send ${name}.`).not.toBe(
+        true,
+      );
       continue;
     }
     const schema = resolve(`${header.pointer}/schema`)!;
