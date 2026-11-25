@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "bun --watch src/main.ts",
     "start": "bun src/main.ts",
-    "typecheck": "tsc --noEmit",
+    "gen:contract": "bun install --cwd scripts/contract-types --frozen-lockfile && scripts/contract-types/node_modules/.bin/openapi-typescript spec/openapi.yaml -o src/http/contract.gen.ts --default-non-nullable false",
+    "typecheck": "bun run gen:contract && tsc --noEmit",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
@@ -21,7 +22,10 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "drizzle-kit": "^1.0.0-rc.6",
+    "openapi-fetch": "^0.17.0",
     "oxfmt": "^0.79.0",
     "oxlint": "^1.94.0",
     "typescript": "^7"

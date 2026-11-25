@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { contractVersion, login, withServer } from "../../test/api";
+import { contractVersion, withServer } from "../../test/api";
+import { expectContractResponse } from "../../test/contract";
 import { CONTRACT_VERSION, isSupported, minimumVersion } from "./contract-version";
 
 const UNSUPPORTED = "tag:journal,2026:contract-version-unsupported";
@@ -28,13 +29,14 @@ describe("minimum contract version", () => {
 
 describe("Contract-Version request header", () => {
   test("is checked on login too", async () => {
-    await withServer(async (api) => {
-      const response = await fetch(api("/devices"), {
+    await withServer(async ({ url }) => {
+      const response = await fetch(url("/devices"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ password: "anything", name: "Phone" }),
       });
 
+      await expectContractResponse("POST", "/devices", response.clone());
       expect(response.status).toBe(400);
       expect(response.headers.get("content-type")).toBe("application/problem+json");
       expect(response.headers.get("contract-version")).toBe(CONTRACT_VERSION);
@@ -51,9 +53,10 @@ describe("Contract-Version request header", () => {
   test.each(["", "1", "1.2", "01.2.3", "1.2.3-beta", "v1.2.3"])(
     "rejects the malformed value %p",
     async (version) => {
-      await withServer(async (api) => {
-        const response = await fetch(api("/tasks"), { headers: { "contract-version": version } });
+      await withServer(async ({ url }) => {
+        const response = await fetch(url("/tasks"), { headers: { "contract-version": version } });
 
+        await expectContractResponse("GET", "/tasks", response.clone());
         expect(response.status).toBe(400);
         expect(await response.json()).toMatchObject({
           type: UNSUPPORTED,
@@ -65,9 +68,9 @@ describe("Contract-Version request header", () => {
   );
 
   test("accepts a Client newer than the API", async () => {
-    await withServer(async (api) => {
-      const { token } = await login(api, "Phone");
-      const response = await fetch(api("/tasks"), {
+    await withServer(async ({ url, login }) => {
+      const { token } = await login("Phone");
+      const response = await fetch(url("/tasks"), {
         headers: { "contract-version": "99.0.0", authorization: `Bearer ${token}` },
       });
 
@@ -81,8 +84,8 @@ describe("Contract-Version request header", () => {
     ["unsupported methods", "PATCH", "/devices", {}],
     ["the request content type", "POST", "/devices", { "content-type": "text/plain" }],
   ])("is checked before %s", async (_, method, path, headers) => {
-    await withServer(async (api) => {
-      const response = await fetch(api(path), {
+    await withServer(async ({ url }) => {
+      const response = await fetch(url(path), {
         method,
         headers,
         body: method === "GET" ? null : "x",
@@ -94,8 +97,8 @@ describe("Contract-Version request header", () => {
   });
 
   test("is not checked on a CORS preflight", async () => {
-    await withServer(async (api) => {
-      const response = await fetch(api("/tasks"), {
+    await withServer(async ({ url }) => {
+      const response = await fetch(url("/tasks"), {
         method: "OPTIONS",
         headers: { origin: "https://journal.example", "access-control-request-method": "GET" },
       });
@@ -113,12 +116,12 @@ describe("Contract-Version response header", () => {
     ["404", "GET", "/missing", true],
     ["405", "PATCH", "/tasks", true],
   ])("is sent on a %s", async (status, method, path, authenticated) => {
-    await withServer(async (api) => {
-      const { token } = await login(api, "Phone");
+    await withServer(async ({ url, login }) => {
+      const { token } = await login("Phone");
       const authorization: Record<string, string> = authenticated
         ? { authorization: `Bearer ${token}` }
         : {};
-      const response = await fetch(api(path), {
+      const response = await fetch(url(path), {
         method,
         headers: { ...contractVersion, ...authorization },
       });

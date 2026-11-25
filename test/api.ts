@@ -4,59 +4,53 @@ import { masterPasswordHash } from "../src/config";
 import { connectDatabase } from "../src/db/client";
 import { CONTRACT_VERSION } from "../src/http/contract-version";
 import { serve } from "../src/server";
+import { type ContractClient, contractClient } from "./contract";
 import { TEST_PASSWORD } from "./password";
 
-export type Api = (path: string) => URL;
+export interface TestServer {
+  api: ContractClient;
+  clientFor: (token?: string) => ContractClient;
+  login: (name?: string) => Promise<{ id: string; token: string }>;
+  url: (path: string) => URL;
+  sql: SQL;
+}
 
 export const contractVersion = { "contract-version": CONTRACT_VERSION };
 
-let token: string | undefined;
-
-export function request(url: URL, init: RequestInit = {}) {
-  const headers = new Headers(init.headers);
-  headers.set("contract-version", CONTRACT_VERSION);
-  if (token) headers.set("authorization", `Bearer ${token}`);
-  return fetch(url, { ...init, headers });
-}
-
-export function sendJson(url: URL, method: string, body: unknown) {
-  return request(url, {
-    method,
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
-export async function login(api: Api, name = "Test device") {
-  const response = await fetch(api("/devices"), {
-    method: "POST",
-    headers: { "content-type": "application/json", ...contractVersion },
-    body: JSON.stringify({ password: TEST_PASSWORD, name }),
-  });
-  return (await response.json()) as { id: string; token: string };
-}
-
-export async function withServer(run: (api: Api, client: SQL) => Promise<void>) {
+export async function withServer(run: (server: TestServer) => Promise<void>) {
   await using pool = connectDatabase().$client;
-  using client = await pool.reserve();
+  using sql = await pool.reserve();
 
-  await client`BEGIN`;
+  await sql`BEGIN`;
   try {
-    using server = serve(drizzle({ client }), {
+    using server = serve(drizzle({ client: sql }), {
       passwordHash: masterPasswordHash(),
       hostname: "127.0.0.1",
       port: 0,
     });
-    const api: Api = (path) => new URL(path, server.url);
-    token = (await login(api)).token;
-    await run(api, client);
+    const baseUrl = server.url.href.replace(/\/$/, "");
+    const clientFor = (token?: string) => contractClient(baseUrl, token);
+
+    async function login(name = "Test device") {
+      const { data } = await clientFor().POST("/devices", {
+        body: { password: TEST_PASSWORD, name },
+      });
+      return data!;
+    }
+
+    const { token } = await login();
+    await run({
+      api: clientFor(token),
+      clientFor,
+      login,
+      url: (path) => new URL(path, server.url),
+      sql,
+    });
   } finally {
-    token = undefined;
-    await client`ROLLBACK`;
+    await sql`ROLLBACK`;
   }
 }
 
-export async function errorPointers(response: Response) {
-  const problem = (await response.json()) as { errors: { pointer: string }[] };
-  return problem.errors.map((error) => error.pointer);
+export function errorPointers(problem: unknown) {
+  return (problem as { errors: { pointer: string }[] }).errors.map((error) => error.pointer);
 }

@@ -1,52 +1,37 @@
 import { describe, expect, test } from "bun:test";
 import { TEST_PASSWORD } from "../../../test/password";
 import { masterPasswordHash } from "../../config";
-import { contractVersion, errorPointers, login, request, withServer } from "../../../test/api";
-
-interface DeviceBody {
-  id: string;
-  name: string;
-  user_agent: string | null;
-  created_at: string;
-  last_used_at: string;
-}
-
-function postDevices(url: URL, body: unknown, headers: Record<string, string> = {}) {
-  return fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...contractVersion, ...headers },
-    body: JSON.stringify(body),
-  });
-}
+import { contractVersion, errorPointers, withServer } from "../../../test/api";
+import { expectContractResponse } from "../../../test/contract";
 
 describe("POST /devices", () => {
   test("logs a device in with the master password and returns its token once", async () => {
-    await withServer(async (api) => {
-      const response = await postDevices(
-        api("/devices"),
-        { password: TEST_PASSWORD, name: "  Notebook  " },
-        { "user-agent": "journal-tui/1.0" },
-      );
+    await withServer(async ({ clientFor }) => {
+      const { data: device, response } = await clientFor().POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "  Notebook  " },
+        headers: { "user-agent": "journal-tui/1.0" },
+      });
 
       expect(response.status).toBe(201);
-      const device = (await response.json()) as DeviceBody & { token: string };
       expect(device).toEqual({
         id: expect.stringMatching(/^[0-9a-f-]{36}$/),
         name: "Notebook",
         user_agent: "journal-tui/1.0",
         created_at: expect.any(String),
-        last_used_at: device.created_at,
+        last_used_at: device!.created_at,
         token: expect.stringMatching(/^jrnl_[A-Za-z0-9_-]{43}$/),
       });
-      expect(response.headers.get("location")).toBe(`/devices/${device.id}`);
+      expect(response.headers.get("location")).toBe(`/devices/${device!.id}`);
     });
   });
 });
 
 describe("POST /devices rejections", () => {
   test("returns 401 for a wrong password", async () => {
-    await withServer(async (api) => {
-      const response = await postDevices(api("/devices"), { password: "wrong", name: "Notebook" });
+    await withServer(async ({ clientFor }) => {
+      const { response } = await clientFor().POST("/devices", {
+        body: { password: "wrong", name: "Notebook" },
+      });
 
       expect(response.status).toBe(401);
       expect(response.headers.get("content-type")).toBe("application/problem+json");
@@ -58,11 +43,11 @@ describe("POST /devices rejections", () => {
     ["a name over 50 characters", { password: TEST_PASSWORD, name: "a".repeat(51) }, ["#/name"]],
     ["a missing password", { name: "Notebook" }, ["#/password"]],
   ])("returns 400 for %s", async (_, body, pointers) => {
-    await withServer(async (api) => {
-      const response = await postDevices(api("/devices"), body);
+    await withServer(async ({ clientFor }) => {
+      const { error, response } = await clientFor().POST("/devices", { body: body as never });
 
       expect(response.status).toBe(400);
-      expect(await errorPointers(response)).toEqual(pointers);
+      expect(errorPointers(error)).toEqual(pointers);
     });
   });
 });
@@ -77,9 +62,16 @@ describe("authentication", () => {
     ],
     ["another scheme", { authorization: "Basic abc" }, 'Bearer realm="journal"'],
   ])("returns 401 with %s", async (_, headers, challenge) => {
-    await withServer(async (api) => {
-      for (const path of ["/tasks", "/notebooks", "/notes/abc", "/devices", "/missing"]) {
-        const response = await fetch(api(path), { headers: { ...contractVersion, ...headers } });
+    await withServer(async ({ url }) => {
+      for (const [path, operation] of [
+        ["/tasks", "/tasks"],
+        ["/notebooks", "/notebooks"],
+        ["/notes/abc", "/notes/{id}"],
+        ["/devices", "/devices"],
+        ["/missing", undefined],
+      ] as const) {
+        const response = await fetch(url(path), { headers: { ...contractVersion, ...headers } });
+        if (operation) await expectContractResponse("GET", operation, response.clone());
 
         expect(response.status).toBe(401);
         expect(response.headers.get("www-authenticate")).toBe(challenge);
@@ -89,14 +81,13 @@ describe("authentication", () => {
   });
 
   test("accepts the token returned by the login", async () => {
-    await withServer(async (api) => {
-      const { token } = (await (
-        await postDevices(api("/devices"), { password: TEST_PASSWORD, name: "Notebook" })
-      ).json()) as { token: string };
+    await withServer(async ({ login, url }) => {
+      const { token } = await login("Notebook");
 
-      const response = await fetch(api("/tasks"), {
+      const response = await fetch(url("/tasks"), {
         headers: { ...contractVersion, authorization: `bearer ${token}` },
       });
+      await expectContractResponse("GET", "/tasks", response.clone());
 
       expect(response.status).toBe(200);
     });
@@ -105,13 +96,12 @@ describe("authentication", () => {
 
 describe("GET /devices", () => {
   test("lists the devices in login order and marks the calling one", async () => {
-    await withServer(async (api) => {
-      const phone = await login(api, "Phone");
+    await withServer(async ({ api, login }) => {
+      const phone = await login("Phone");
 
-      const response = await request(api("/devices"));
+      const { data: list, response } = await api.GET("/devices");
 
       expect(response.status).toBe(200);
-      const list = (await response.json()) as (DeviceBody & { current: boolean })[];
       expect(list).toEqual([
         {
           id: expect.any(String),
@@ -137,40 +127,36 @@ describe("GET /devices", () => {
 
 describe("DELETE /devices/:id", () => {
   test("revokes another device, whose token stops working at once", async () => {
-    await withServer(async (api) => {
-      const phone = await login(api, "Phone");
-      const asPhone = { headers: { ...contractVersion, authorization: `Bearer ${phone.token}` } };
+    await withServer(async ({ api, clientFor, login }) => {
+      const phone = await login("Phone");
 
-      const response = await request(api(`/devices/${phone.id}`), {
-        method: "DELETE",
-        headers: contractVersion,
+      const { response } = await api.DELETE("/devices/{id}", {
+        params: { path: { id: phone.id } },
       });
 
       expect(response.status).toBe(204);
-      expect((await fetch(api("/tasks"), asPhone)).status).toBe(401);
-      const names = ((await (await request(api("/devices"))).json()) as DeviceBody[]).map(
-        (device) => device.name,
-      );
-      expect(names).toEqual(["Test device"]);
+      expect((await clientFor(phone.token).GET("/tasks")).response.status).toBe(401);
+      const { data: devices } = await api.GET("/devices");
+      expect(devices!.map((device) => device.name)).toEqual(["Test device"]);
     });
   });
 
   test("logs the calling device out", async () => {
-    await withServer(async (api) => {
-      const [self] = (await (await request(api("/devices"))).json()) as DeviceBody[];
+    await withServer(async ({ api }) => {
+      const { data: devices } = await api.GET("/devices");
+      const [self] = devices!;
 
       expect(
-        (await request(api(`/devices/${self!.id}`), { method: "DELETE", headers: contractVersion }))
-          .status,
+        (await api.DELETE("/devices/{id}", { params: { path: { id: self!.id } } })).response.status,
       ).toBe(204);
-      expect((await request(api("/tasks"))).status).toBe(401);
+      expect((await api.GET("/tasks")).response.status).toBe(401);
     });
   });
 
   test("returns 404 for an unknown device", async () => {
-    await withServer(async (api) => {
-      const response = await request(api("/devices/00000000-0000-4000-8000-000000000001"), {
-        method: "DELETE",
+    await withServer(async ({ api }) => {
+      const { response } = await api.DELETE("/devices/{id}", {
+        params: { path: { id: "00000000-0000-4000-8000-000000000001" } },
       });
 
       expect(response.status).toBe(404);
@@ -178,19 +164,19 @@ describe("DELETE /devices/:id", () => {
   });
 
   test("returns 400 for a malformed ID", async () => {
-    await withServer(async (api) => {
+    await withServer(async ({ api }) => {
       expect(
-        (await request(api("/devices/abc"), { method: "DELETE", headers: contractVersion })).status,
+        (await api.DELETE("/devices/{id}", { params: { path: { id: "abc" } } })).response.status,
       ).toBe(400);
     });
   });
 
   test("requires a token", async () => {
-    await withServer(async (api) => {
-      const { id } = await login(api, "Phone");
+    await withServer(async ({ clientFor, login }) => {
+      const { id } = await login("Phone");
 
       expect(
-        (await fetch(api(`/devices/${id}`), { method: "DELETE", headers: contractVersion })).status,
+        (await clientFor().DELETE("/devices/{id}", { params: { path: { id } } })).response.status,
       ).toBe(401);
     });
   });
@@ -201,18 +187,16 @@ describe("last_used_at", () => {
     ["refreshes", "2 minutes", true],
     ["keeps", "30 seconds", false],
   ])("%s a timestamp that is %s old on use", async (_, age, refreshed) => {
-    await withServer(async (api, client) => {
-      const phone = await login(api, "Phone");
-      const [{ aged }] = await client`
+    await withServer(async ({ api, clientFor, login, sql }) => {
+      const phone = await login("Phone");
+      const [{ aged }] = await sql`
         UPDATE devices SET last_used_at = now() - ${age}::interval
         WHERE id = ${phone.id} RETURNING last_used_at AS aged`;
 
-      await fetch(api("/tasks"), {
-        headers: { ...contractVersion, authorization: `Bearer ${phone.token}` },
-      });
+      await clientFor(phone.token).GET("/tasks");
 
-      const list = (await (await request(api("/devices"))).json()) as DeviceBody[];
-      const lastUsed = new Date(list.find((device) => device.id === phone.id)!.last_used_at);
+      const { data: list } = await api.GET("/devices");
+      const lastUsed = new Date(list!.find((device) => device.id === phone.id)!.last_used_at);
       expect(lastUsed > aged).toBe(refreshed);
     });
   });
@@ -238,21 +222,20 @@ describe("login rate limit", () => {
   const from = (ip: string) => ({ "x-forwarded-for": `203.0.113.9, ${ip}` });
 
   test("blocks an IP after 5 wrong passwords, even with the right one", async () => {
-    await withServer(async (api) => {
+    await withServer(async ({ clientFor }) => {
+      const anonymous = clientFor();
       for (let attempt = 0; attempt < 5; attempt++) {
-        const response = await postDevices(
-          api("/devices"),
-          { password: "wrong", name: "x" },
-          from("198.51.100.1"),
-        );
+        const { response } = await anonymous.POST("/devices", {
+          body: { password: "wrong", name: "x" },
+          headers: from("198.51.100.1"),
+        });
         expect(response.status).toBe(401);
       }
 
-      const blocked = await postDevices(
-        api("/devices"),
-        { password: TEST_PASSWORD, name: "x" },
-        from("198.51.100.1"),
-      );
+      const { response: blocked } = await anonymous.POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "x" },
+        headers: from("198.51.100.1"),
+      });
 
       expect(blocked.status).toBe(429);
       expect(blocked.headers.get("content-type")).toBe("application/problem+json");
@@ -263,30 +246,33 @@ describe("login rate limit", () => {
   });
 
   test("counts failures per client IP, the last X-Forwarded-For entry", async () => {
-    await withServer(async (api) => {
+    await withServer(async ({ clientFor }) => {
+      const anonymous = clientFor();
       for (let attempt = 0; attempt < 5; attempt++) {
-        await postDevices(api("/devices"), { password: "wrong", name: "x" }, from("198.51.100.1"));
+        await anonymous.POST("/devices", {
+          body: { password: "wrong", name: "x" },
+          headers: from("198.51.100.1"),
+        });
       }
 
-      const other = await postDevices(
-        api("/devices"),
-        { password: TEST_PASSWORD, name: "x" },
-        { "x-forwarded-for": "198.51.100.1, 198.51.100.2" },
-      );
+      const { response: other } = await anonymous.POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "x" },
+        headers: { "x-forwarded-for": "198.51.100.1, 198.51.100.2" },
+      });
 
       expect(other.status).toBe(201);
     });
   });
 
   test("counts concurrent wrong passwords before checking them", async () => {
-    await withServer(async (api) => {
+    await withServer(async ({ clientFor }) => {
+      const anonymous = clientFor();
       const statuses = await Promise.all(
         Array.from({ length: 10 }, async () => {
-          const response = await postDevices(
-            api("/devices"),
-            { password: "wrong", name: "x" },
-            from("198.51.100.1"),
-          );
+          const { response } = await anonymous.POST("/devices", {
+            body: { password: "wrong", name: "x" },
+            headers: from("198.51.100.1"),
+          });
           return response.status;
         }),
       );
@@ -297,13 +283,13 @@ describe("login rate limit", () => {
   });
 
   test("does not count successful logins", async () => {
-    await withServer(async (api) => {
+    await withServer(async ({ clientFor }) => {
+      const anonymous = clientFor();
       for (let attempt = 0; attempt < 6; attempt++) {
-        const response = await postDevices(
-          api("/devices"),
-          { password: TEST_PASSWORD, name: "x" },
-          from("198.51.100.1"),
-        );
+        const { response } = await anonymous.POST("/devices", {
+          body: { password: TEST_PASSWORD, name: "x" },
+          headers: from("198.51.100.1"),
+        });
         expect(response.status).toBe(201);
       }
     });
