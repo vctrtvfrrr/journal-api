@@ -15,7 +15,8 @@
     "fmt:check": "oxfmt --check",
     "db:generate": "bun --bun drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
-    "hash-password": "bun scripts/hash-password.ts"
+    "hash-password": "bun scripts/hash-password.ts",
+    "check:contract-tag": "bun scripts/check-contract-tag.ts"
   },
   "dependencies": {
     "drizzle-orm": "^1.0.0-rc.6",
