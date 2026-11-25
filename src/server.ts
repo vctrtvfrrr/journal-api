@@ -1,7 +1,8 @@
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { authenticator } from "./http/auth";
+import { checkContractVersion, withContractVersion } from "./http/contract-version";
 import { problem } from "./http/problem";
-import { allowedMethods } from "./http/routing";
+import { allowedMethods, type Handler, mapHandlers } from "./http/routing";
 import { deviceRoutes } from "./modules/devices/devices.routes";
 import { notebookRoutes } from "./modules/notebooks/notebooks.routes";
 import { noteRoutes } from "./modules/notes/notes.routes";
@@ -19,18 +20,25 @@ export function serve(
 
   return Bun.serve({
     ...options,
-    routes,
-    fetch: auth.guard((request) => {
-      const allowed = allowedMethods(routes, new URL(request.url).pathname);
-      if (!allowed) return problem(404, "The requested resource does not exist.");
+    routes: mapHandlers(routes, versioned),
+    fetch: versioned(
+      auth.guard((request) => {
+        const allowed = allowedMethods(routes, new URL(request.url).pathname);
+        if (!allowed) return problem(404, "The requested resource does not exist.");
 
-      const response = problem(405, `${request.method} is not allowed on this resource.`);
-      response.headers.set("allow", allowed.join(", "));
-      return response;
-    }),
+        const response = problem(405, `${request.method} is not allowed on this resource.`);
+        response.headers.set("allow", allowed.join(", "));
+        return response;
+      }),
+    ),
     error(error) {
       console.error(error);
-      return problem(500, "An unexpected error occurred.");
+      return withContractVersion(problem(500, "An unexpected error occurred."));
     },
   });
+}
+
+function versioned(handle: Handler): Handler {
+  return async (request, server) =>
+    withContractVersion(checkContractVersion(request) ?? (await handle(request, server)));
 }

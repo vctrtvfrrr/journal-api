@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { masterPasswordHash } from "../../config";
 import { serve } from "../../server";
-import { request, sendJson, withServer } from "../../../test/api";
+import { contractVersion, request, sendJson, withServer } from "../../../test/api";
 
 interface TaskBody {
   id: string;
@@ -581,11 +581,12 @@ describe("routing and failures", () => {
     });
 
     const response = await fetch(new URL("/tasks", server.url), {
-      headers: { authorization: "Bearer jrnl_any" },
+      headers: { ...contractVersion, authorization: "Bearer jrnl_any" },
     });
 
     expect(response.status).toBe(500);
     expect(response.headers.get("content-type")).toBe("application/problem+json");
+    expect(response.headers.get("contract-version")).toBe(contractVersion["contract-version"]);
     expect(await response.json()).toEqual({
       type: "about:blank",
       title: "Internal Server Error",

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { TEST_PASSWORD } from "../../../test/password";
 import { masterPasswordHash } from "../../config";
-import { errorPointers, login, request, withServer } from "../../../test/api";
+import { contractVersion, errorPointers, login, request, withServer } from "../../../test/api";
 
 interface DeviceBody {
   id: string;
@@ -14,7 +14,7 @@ interface DeviceBody {
 function postDevices(url: URL, body: unknown, headers: Record<string, string> = {}) {
   return fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json", ...headers },
+    headers: { "content-type": "application/json", ...contractVersion, ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -79,7 +79,7 @@ describe("authentication", () => {
   ])("returns 401 with %s", async (_, headers, challenge) => {
     await withServer(async (api) => {
       for (const path of ["/tasks", "/notebooks", "/notes/abc", "/devices", "/missing"]) {
-        const response = await fetch(api(path), { headers });
+        const response = await fetch(api(path), { headers: { ...contractVersion, ...headers } });
 
         expect(response.status).toBe(401);
         expect(response.headers.get("www-authenticate")).toBe(challenge);
@@ -95,7 +95,7 @@ describe("authentication", () => {
       ).json()) as { token: string };
 
       const response = await fetch(api("/tasks"), {
-        headers: { authorization: `bearer ${token}` },
+        headers: { ...contractVersion, authorization: `bearer ${token}` },
       });
 
       expect(response.status).toBe(200);
@@ -139,9 +139,12 @@ describe("DELETE /devices/:id", () => {
   test("revokes another device, whose token stops working at once", async () => {
     await withServer(async (api) => {
       const phone = await login(api, "Phone");
-      const asPhone = { headers: { authorization: `Bearer ${phone.token}` } };
+      const asPhone = { headers: { ...contractVersion, authorization: `Bearer ${phone.token}` } };
 
-      const response = await request(api(`/devices/${phone.id}`), { method: "DELETE" });
+      const response = await request(api(`/devices/${phone.id}`), {
+        method: "DELETE",
+        headers: contractVersion,
+      });
 
       expect(response.status).toBe(204);
       expect((await fetch(api("/tasks"), asPhone)).status).toBe(401);
@@ -156,7 +159,10 @@ describe("DELETE /devices/:id", () => {
     await withServer(async (api) => {
       const [self] = (await (await request(api("/devices"))).json()) as DeviceBody[];
 
-      expect((await request(api(`/devices/${self!.id}`), { method: "DELETE" })).status).toBe(204);
+      expect(
+        (await request(api(`/devices/${self!.id}`), { method: "DELETE", headers: contractVersion }))
+          .status,
+      ).toBe(204);
       expect((await request(api("/tasks"))).status).toBe(401);
     });
   });
@@ -173,7 +179,9 @@ describe("DELETE /devices/:id", () => {
 
   test("returns 400 for a malformed ID", async () => {
     await withServer(async (api) => {
-      expect((await request(api("/devices/abc"), { method: "DELETE" })).status).toBe(400);
+      expect(
+        (await request(api("/devices/abc"), { method: "DELETE", headers: contractVersion })).status,
+      ).toBe(400);
     });
   });
 
@@ -181,7 +189,9 @@ describe("DELETE /devices/:id", () => {
     await withServer(async (api) => {
       const { id } = await login(api, "Phone");
 
-      expect((await fetch(api(`/devices/${id}`), { method: "DELETE" })).status).toBe(401);
+      expect(
+        (await fetch(api(`/devices/${id}`), { method: "DELETE", headers: contractVersion })).status,
+      ).toBe(401);
     });
   });
 });
@@ -197,7 +207,9 @@ describe("last_used_at", () => {
         UPDATE devices SET last_used_at = now() - ${age}::interval
         WHERE id = ${phone.id} RETURNING last_used_at AS aged`;
 
-      await fetch(api("/tasks"), { headers: { authorization: `Bearer ${phone.token}` } });
+      await fetch(api("/tasks"), {
+        headers: { ...contractVersion, authorization: `Bearer ${phone.token}` },
+      });
 
       const list = (await (await request(api("/devices"))).json()) as DeviceBody[];
       const lastUsed = new Date(list.find((device) => device.id === phone.id)!.last_used_at);

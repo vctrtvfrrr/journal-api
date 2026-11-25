@@ -2,15 +2,19 @@ import type { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { masterPasswordHash } from "../src/config";
 import { connectDatabase } from "../src/db/client";
+import { CONTRACT_VERSION } from "../src/http/contract-version";
 import { serve } from "../src/server";
 import { TEST_PASSWORD } from "./password";
 
 export type Api = (path: string) => URL;
 
+export const contractVersion = { "contract-version": CONTRACT_VERSION };
+
 let token: string | undefined;
 
 export function request(url: URL, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
+  headers.set("contract-version", CONTRACT_VERSION);
   if (token) headers.set("authorization", `Bearer ${token}`);
   return fetch(url, { ...init, headers });
 }
@@ -26,7 +30,7 @@ export function sendJson(url: URL, method: string, body: unknown) {
 export async function login(api: Api, name = "Test device") {
   const response = await fetch(api("/devices"), {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...contractVersion },
     body: JSON.stringify({ password: TEST_PASSWORD, name }),
   });
   return (await response.json()) as { id: string; token: string };

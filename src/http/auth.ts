@@ -1,17 +1,11 @@
 import { eq, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { problem } from "./problem";
+import { type Handler, mapHandlers, type Routes } from "./routing";
 import { devices } from "../modules/devices/devices.table";
 
 const LAST_USED_RESOLUTION_MS = 60_000;
 const BEARER = /^Bearer +(\S+) *$/i;
-
-type Handler = (
-  request: Bun.BunRequest<any>,
-  server: Bun.Server<undefined>,
-) => Response | Promise<Response>;
-
-type Routes = Record<string, Record<string, Handler>>;
 
 export type Authenticator = ReturnType<typeof authenticator>;
 
@@ -59,14 +53,7 @@ export function authenticator(db: BunSQLDatabase) {
   }
 
   function guardAll<R extends Routes>(routes: R): R {
-    return Object.fromEntries(
-      Object.entries(routes).map(([path, handlers]) => [
-        path,
-        Object.fromEntries(
-          Object.entries(handlers).map(([method, handle]) => [method, guard(handle)]),
-        ),
-      ]),
-    ) as R;
+    return mapHandlers(routes, guard);
   }
 
   return {

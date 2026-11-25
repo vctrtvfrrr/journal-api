@@ -3,7 +3,13 @@ export interface FieldError {
   detail: string;
 }
 
-export function problem(status: number, detail: string, extensions?: { errors?: FieldError[] }) {
+interface ProblemExtensions {
+  type?: string;
+  errors?: FieldError[];
+  minimum_version?: string;
+}
+
+export function problem(status: number, detail: string, extensions?: ProblemExtensions) {
   return Response.json(
     { type: "about:blank", title: STATUS_TITLES[status], status, detail, ...extensions },
     { status, headers: { "content-type": "application/problem+json" } },
