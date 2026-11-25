@@ -11,6 +11,7 @@ import {
   type StoredDate,
 } from "../../lib/partial-date";
 import { problem } from "../../http/problem";
+import { json, type Schema } from "../../http/json";
 import { notes } from "./notes.table";
 import { trimWhitespace } from "../../lib/text";
 
@@ -69,7 +70,7 @@ export function noteRoutes(db: BunSQLDatabase) {
       .from(notes)
       .where(and(eq(notes.id, id), isNull(notes.deleted_at)));
 
-    return note ? Response.json(toApi(note)) : noteNotFound(id);
+    return note ? json<Schema<"Note">>(toApi(note)) : noteNotFound(id);
   }
 
   async function rejectInactiveNotebook(notebookId: string | undefined) {
@@ -127,7 +128,7 @@ export function noteRoutes(db: BunSQLDatabase) {
           );
         }
 
-        return Response.json(page.map(toApi), { headers });
+        return json<Schema<"Note">[]>(page.map(toApi), { headers });
       },
       async POST(request: Request) {
         const input = await readBody(request, newNoteSchema);
@@ -164,7 +165,7 @@ export function noteRoutes(db: BunSQLDatabase) {
 
         if (!row) return problem(409, `Note ${id} was deleted.`);
         const { inserted, ...note } = row;
-        return inserted ? created(note) : Response.json(toApi(note));
+        return inserted ? created(note) : json<Schema<"Note">>(toApi(note));
       }),
       PATCH: withNoteId(async (id, request) => {
         const changes = await readBody(request, noteChangesSchema);
@@ -180,7 +181,7 @@ export function noteRoutes(db: BunSQLDatabase) {
           .returning(storedNoteFields);
 
         if (!note) return noteNotFound(id);
-        return Response.json(toApi(note));
+        return json<Schema<"Note">>(toApi(note));
       }),
       DELETE: withNoteId(async (id) => {
         const [note] = await db
@@ -272,7 +273,7 @@ function withNoteId(handle: (id: string, request: NoteRequest) => Promise<Respon
 }
 
 function created(note: StoredNote) {
-  return Response.json(toApi(note), {
+  return json<Schema<"Note">>(toApi(note), {
     status: 201,
     headers: { location: `/notes/${note.id}` },
   });

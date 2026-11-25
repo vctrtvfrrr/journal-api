@@ -5,6 +5,7 @@ import { type Authenticator, generateToken, hashToken } from "../../http/auth";
 import { readBody } from "../../http/body";
 import { clientAddress, loginLimiter } from "./login-limiter";
 import { problem } from "../../http/problem";
+import { json, type Schema } from "../../http/json";
 import { devices } from "./devices.table";
 import { trimWhitespace } from "../../lib/text";
 
@@ -55,7 +56,7 @@ export function deviceRoutes(db: BunSQLDatabase, passwordHash: string, auth: Aut
           })
           .returning(deviceFields);
 
-        return Response.json(
+        return json<Schema<"AuthenticatedDevice">>(
           { ...device!, token },
           { status: 201, headers: { location: `/devices/${device!.id}` } },
         );
@@ -67,7 +68,7 @@ export function deviceRoutes(db: BunSQLDatabase, passwordHash: string, auth: Aut
           .orderBy(asc(devices.created_at), asc(devices.id));
 
         const currentId = auth.currentDeviceId(request);
-        return Response.json(
+        return json<Schema<"ListedDevice">[]>(
           rows.map((device) => ({ ...device, current: device.id === currentId })),
         );
       }),

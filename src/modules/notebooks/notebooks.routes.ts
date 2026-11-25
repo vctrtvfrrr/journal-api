@@ -3,6 +3,7 @@ import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { z } from "zod";
 import { readBody } from "../../http/body";
 import { problem } from "../../http/problem";
+import { json, type JsonBody, type Schema } from "../../http/json";
 import { NOTEBOOKS_ACTIVE_NAME, notebooks } from "./notebooks.table";
 import { trimWhitespace } from "../../lib/text";
 
@@ -35,7 +36,7 @@ export function notebookRoutes(db: BunSQLDatabase) {
       .from(notebooks)
       .where(and(eq(notebooks.id, id), isNull(notebooks.deleted_at)));
 
-    return notebook ? Response.json(notebook) : notebookNotFound(id);
+    return notebook ? json<Schema<"Notebook">>(notebook) : notebookNotFound(id);
   }
 
   return {
@@ -47,7 +48,7 @@ export function notebookRoutes(db: BunSQLDatabase) {
           .where(isNull(notebooks.deleted_at))
           .orderBy(asc(notebooks.created_at), asc(notebooks.id));
 
-        return Response.json(rows);
+        return json<Schema<"Notebook">[]>(rows);
       },
       async POST(request: Request) {
         const input = await readBody(request, notebookSchema);
@@ -82,7 +83,7 @@ export function notebookRoutes(db: BunSQLDatabase) {
 
           if (!row) return problem(409, `Notebook ${id} was archived.`);
           const { inserted, ...notebook } = row;
-          return inserted ? created(notebook) : Response.json(notebook);
+          return inserted ? created(notebook) : json<Schema<"Notebook">>(notebook);
         });
       }),
       PATCH: withNotebookId(async (id, request) => {
@@ -98,7 +99,7 @@ export function notebookRoutes(db: BunSQLDatabase) {
             .returning(notebookFields);
 
           if (!notebook) return notebookNotFound(id);
-          return Response.json(notebook);
+          return json<Schema<"Notebook">>(notebook);
         });
       }),
       DELETE: withNotebookId(async (id) => {
@@ -140,8 +141,8 @@ function withNotebookId(handle: (id: string, request: NotebookRequest) => Promis
   };
 }
 
-function created(notebook: { id: string }) {
-  return Response.json(notebook, {
+function created(notebook: JsonBody<Schema<"Notebook">>) {
+  return json<Schema<"Notebook">>(notebook, {
     status: 201,
     headers: { location: `/notebooks/${notebook.id}` },
   });

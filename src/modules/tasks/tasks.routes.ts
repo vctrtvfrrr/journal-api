@@ -4,6 +4,7 @@ import { createInsertSchema, createUpdateSchema } from "drizzle-orm/zod";
 import { z } from "zod";
 import { readBody } from "../../http/body";
 import { problem } from "../../http/problem";
+import { json, type JsonBody, type Schema } from "../../http/json";
 import { tasks } from "./tasks.table";
 import { trimWhitespace } from "../../lib/text";
 
@@ -31,7 +32,7 @@ export function taskRoutes(db: BunSQLDatabase) {
       .from(tasks)
       .where(and(eq(tasks.id, id), isNull(tasks.deleted_at)));
 
-    return task ? Response.json(task) : taskNotFound(id);
+    return task ? json<Schema<"Task">>(task) : taskNotFound(id);
   }
 
   return {
@@ -43,7 +44,7 @@ export function taskRoutes(db: BunSQLDatabase) {
           .where(isNull(tasks.deleted_at))
           .orderBy(asc(tasks.priority), desc(tasks.created_at), asc(tasks.id));
 
-        return Response.json(rows);
+        return json<Schema<"Task">[]>(rows);
       },
       async POST(request: Request) {
         const input = await readBody(request, newTaskSchema);
@@ -81,7 +82,7 @@ export function taskRoutes(db: BunSQLDatabase) {
 
         if (!row) return problem(409, `Task ${id} was deleted.`);
         const { inserted, ...task } = row;
-        return inserted ? created(task) : Response.json(task);
+        return inserted ? created(task) : json<Schema<"Task">>(task);
       }),
       PATCH: withTaskId(async (id, request) => {
         const changes = await readBody(request, taskChangesSchema);
@@ -95,7 +96,7 @@ export function taskRoutes(db: BunSQLDatabase) {
           .returning(taskFields);
 
         if (!task) return taskNotFound(id);
-        return Response.json(task);
+        return json<Schema<"Task">>(task);
       }),
       DELETE: withTaskId(async (id) => {
         const [task] = await db
@@ -121,8 +122,8 @@ function withTaskId(handle: (id: string, request: TaskRequest) => Promise<Respon
   };
 }
 
-function created(task: { id: string }) {
-  return Response.json(task, { status: 201, headers: { location: `/tasks/${task.id}` } });
+function created(task: JsonBody<Schema<"Task">>) {
+  return json<Schema<"Task">>(task, { status: 201, headers: { location: `/tasks/${task.id}` } });
 }
 
 function taskNotFound(id: string) {
