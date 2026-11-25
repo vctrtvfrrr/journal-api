@@ -22,7 +22,9 @@ Default to using Bun instead of Node.js.
 
 ## Testing
 
-Use `bun test` to run tests.
+Use `bun test` to run tests. Run `bun run test` for the whole suite: it also fails when no test exercises a response (operation and status) that the contract declares.
+
+Tests call the API through the typed client from `withServer` (`test/api.ts`), which validates every response against `spec/openapi.yaml`. When a test must send a request the client cannot express, use `fetch` and pass the response to `expectContractResponse` (`test/contract.ts`). `bun run typecheck` regenerates the contract types in `src/http/contract.gen.ts`.
 
 ```ts#index.test.ts
 import { test, expect } from "bun:test";

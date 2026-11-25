@@ -13,10 +13,7 @@ export function serve(
   { passwordHash, ...options }: { passwordHash: string; hostname?: string; port?: number },
 ) {
   const auth = authenticator(db);
-  const routes = {
-    ...auth.guardAll({ ...taskRoutes(db), ...notebookRoutes(db), ...noteRoutes(db) }),
-    ...deviceRoutes(db, passwordHash, auth),
-  };
+  const routes = appRoutes(db, passwordHash, auth);
 
   return Bun.serve({
     ...options,
@@ -36,6 +33,13 @@ export function serve(
       return withContractVersion(problem(500, "An unexpected error occurred."));
     },
   });
+}
+
+export function appRoutes(db: BunSQLDatabase, passwordHash: string, auth = authenticator(db)) {
+  return {
+    ...auth.guardAll({ ...taskRoutes(db), ...notebookRoutes(db), ...noteRoutes(db) }),
+    ...deviceRoutes(db, passwordHash, auth),
+  };
 }
 
 function versioned(handle: Handler): Handler {

@@ -1,0 +1,70 @@
+import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
+import { describe, expect, test } from "bun:test";
+import { contractVersion, withServer } from "../../test/api";
+import { expectContractResponse, operations } from "../../test/contract";
+import { appRoutes } from "../server";
+
+const UNSUPPORTED = "tag:journal,2026:contract-version-unsupported";
+
+function concrete(path: string) {
+  return path.replaceAll(/\{[^}]+\}/g, crypto.randomUUID());
+}
+
+describe("contract", () => {
+  test("declares exactly the routes the API serves", () => {
+    const served = Object.entries(appRoutes({} as BunSQLDatabase, "")).flatMap(([path, handlers]) =>
+      Object.keys(handlers).map((method) => `${method} ${path.replaceAll(/:([^/]+)/g, "{$1}")}`),
+    );
+    const declared = operations().map(({ method, path }) => `${method.toUpperCase()} ${path}`);
+
+    expect(served.toSorted()).toEqual(declared.toSorted());
+  });
+
+  test.each(operations().map(({ method, path }) => [method.toUpperCase(), path]))(
+    "%s %s rejects a request without Contract-Version",
+    async (method, path) => {
+      await withServer(async ({ url }) => {
+        const response = await fetch(url(concrete(path)), { method });
+
+        await expectContractResponse(method, path, response.clone());
+        expect(response.status).toBe(400);
+        expect(((await response.json()) as { type: string }).type).toBe(UNSUPPORTED);
+      });
+    },
+  );
+
+  test.each(
+    operations()
+      .filter(({ operation }) => operation.security?.length !== 0)
+      .map(({ method, path }) => [method.toUpperCase(), path]),
+  )("%s %s rejects a request without a token", async (method, path) => {
+    await withServer(async ({ url }) => {
+      const response = await fetch(url(concrete(path)), { method, headers: contractVersion });
+
+      await expectContractResponse(method, path, response.clone());
+      expect(response.status).toBe(401);
+    });
+  });
+
+  test.each(
+    operations()
+      .filter(({ operation }) => operation.requestBody)
+      .map(({ method, path }) => [method.toUpperCase(), path]),
+  )("%s %s rejects a body that is not JSON", async (method, path) => {
+    await withServer(async ({ url, login }) => {
+      const { token } = await login("Phone");
+      const response = await fetch(url(concrete(path)), {
+        method,
+        headers: {
+          ...contractVersion,
+          authorization: `Bearer ${token}`,
+          "content-type": "text/plain",
+        },
+        body: "title",
+      });
+
+      await expectContractResponse(method, path, response.clone());
+      expect(response.status).toBe(415);
+    });
+  });
+});

@@ -1,7 +1,12 @@
 import { SQL } from "bun";
+import { afterAll } from "bun:test";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { runMigrations } from "../src/db/migrate";
+import { exercisedResponses, operations, responseKey } from "./contract";
 import { TEST_PASSWORD } from "./password";
+
+// A failing database is provoked once, on GET /tasks; the other operations share the same error handler.
+const UNPROVOKED_STATUSES = ["500"];
 
 const TEST_DATABASE = "journal_test";
 
@@ -28,4 +33,18 @@ Bun.env.MASTER_PASSWORD_HASH = await Bun.password.hash(TEST_PASSWORD, {
   algorithm: "argon2id",
   memoryCost: 1024,
   timeCost: 1,
+});
+
+afterAll(() => {
+  if (!Bun.env.CONTRACT_COVERAGE) return;
+
+  const missing = operations().flatMap(({ method, path, operation }) =>
+    Object.keys(operation.responses)
+      .filter((status) => !UNPROVOKED_STATUSES.includes(status))
+      .map((status) => responseKey(method, path, status))
+      .filter((key) => !exercisedResponses().has(key)),
+  );
+  if (missing.length > 0) {
+    throw new Error(`No test exercises these contract responses:\n${missing.join("\n")}`);
+  }
 });
