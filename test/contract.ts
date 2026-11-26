@@ -39,10 +39,10 @@ ajv.addSchema({ ...contract, $id: "contract" });
 
 const exercised = new Set<string>();
 
-export function contractClient(baseUrl: string, token?: string) {
+export function contractClient(baseUrl: string, headers: Record<string, string> = {}) {
   const client = createClient<WithoutContractVersion<paths>>({
     baseUrl,
-    headers: { "contract-version": CONTRACT_VERSION, authorization: token && `Bearer ${token}` },
+    headers: { "contract-version": CONTRACT_VERSION, ...headers },
   });
   client.use({
     async onResponse({ request, response, schemaPath }) {

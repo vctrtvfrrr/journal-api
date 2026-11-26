@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { TEST_PASSWORD } from "../../../test/password";
 import { masterPasswordHash } from "../../config";
-import { contractVersion, errorPointers, withServer } from "../../../test/api";
+import {
+  contractVersion,
+  cookieToken,
+  errorPointers,
+  SAME_ORIGIN,
+  TRUSTED_ORIGIN,
+  withServer,
+} from "../../../test/api";
 import { expectContractResponse } from "../../../test/contract";
 
 describe("POST /devices", () => {
@@ -22,6 +29,93 @@ describe("POST /devices", () => {
         token: expect.stringMatching(/^jrnl_[A-Za-z0-9_-]{43}$/),
       });
       expect(response.headers.get("location")).toBe(`/devices/${device!.id}`);
+    });
+  });
+});
+
+describe("POST /devices with token_delivery cookie", () => {
+  test("delivers the token only in an HttpOnly cookie that authenticates requests", async () => {
+    await withServer(async ({ clientFor, cookieClientFor }) => {
+      const { data: device, response } = await clientFor().POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "Browser", token_delivery: "cookie" },
+        headers: SAME_ORIGIN,
+      });
+
+      expect(response.status).toBe(201);
+      expect(device).not.toHaveProperty("token");
+      expect(response.headers.get("location")).toBe(`/devices/${device!.id}`);
+      expect(response.headers.get("set-cookie")).toMatch(
+        /^__Host-journal_token=jrnl_[A-Za-z0-9_-]{43}; Path=\/; Max-Age=34560000; HttpOnly; Secure; SameSite=Strict$/,
+      );
+
+      const { response: tasks } = await cookieClientFor(cookieToken(response)!).GET("/tasks");
+      expect(tasks.status).toBe(200);
+    });
+  });
+
+  test("delivers the token in the body by default, without a cookie", async () => {
+    await withServer(async ({ clientFor }) => {
+      const { data, response } = await clientFor().POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "Phone", token_delivery: "body" },
+      });
+
+      expect(data).toHaveProperty("token");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    });
+  });
+
+  test.each([
+    ["without Sec-Fetch-Site", {}],
+    ["cross-site", { "sec-fetch-site": "cross-site" }],
+    ["same-site from an untrusted origin", { "sec-fetch-site": "same-site", origin: "https://evil.journal.test" }],
+  ])("returns 403 %s", async (_, fetchMetadata) => {
+    await withServer(async ({ clientFor }) => {
+      const { response } = await clientFor().POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "Browser", token_delivery: "cookie" },
+        headers: fetchMetadata,
+      });
+
+      expect(response.status).toBe(403);
+      expect(response.headers.get("set-cookie")).toBeNull();
+    });
+  });
+
+  test("accepts a same-site login from a trusted origin", async () => {
+    await withServer(async ({ clientFor }) => {
+      const { response } = await clientFor().POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "Browser", token_delivery: "cookie" },
+        headers: { "sec-fetch-site": "same-site", origin: TRUSTED_ORIGIN },
+      });
+
+      expect(response.status).toBe(201);
+    });
+  });
+
+  test("does not count a forbidden login as a failed login", async () => {
+    await withServer(async ({ clientFor }) => {
+      const anonymous = clientFor();
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await anonymous.POST("/devices", {
+          body: { password: "wrong", name: "x", token_delivery: "cookie" },
+          headers: { "sec-fetch-site": "cross-site" },
+        });
+      }
+
+      const { response } = await anonymous.POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "x" },
+      });
+      expect(response.status).toBe(201);
+    });
+  });
+
+  test("checks the body before the origin", async () => {
+    await withServer(async ({ clientFor }) => {
+      const { response } = await clientFor().POST("/devices", {
+        body: { password: TEST_PASSWORD, token_delivery: "cookie" } as never,
+        headers: { "sec-fetch-site": "cross-site" },
+      });
+
+      expect(response.status).toBe(400);
     });
   });
 });

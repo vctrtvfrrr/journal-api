@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { problem } from "./problem";
 import { type Handler, mapHandlers, type Routes } from "./routing";
+import { readTokenCookie } from "./token-cookie";
 import { devices } from "../modules/devices/devices.table";
 
 const LAST_USED_RESOLUTION_MS = 60_000;
@@ -18,8 +19,13 @@ export function hashToken(token: string) {
   return new Bun.CryptoHasher("sha256").update(token).digest("hex");
 }
 
+interface Caller {
+  deviceId: string;
+  cookieToken?: string;
+}
+
 export function authenticator(db: BunSQLDatabase) {
-  const deviceIds = new WeakMap<Request, string>();
+  const callers = new WeakMap<Request, Caller>();
 
   async function findDevice(token: string) {
     const [device] = await db
@@ -39,15 +45,17 @@ export function authenticator(db: BunSQLDatabase) {
 
   function guard<H extends Handler>(handle: H): H {
     return (async (request, server) => {
-      const token = BEARER.exec(request.headers.get("authorization") ?? "")?.[1];
-      if (!token) return unauthorized("The request requires a bearer token.");
+      const authorization = request.headers.get("authorization");
+      const cookieToken = authorization === null ? readTokenCookie(request) : undefined;
+      const token = cookieToken ?? BEARER.exec(authorization ?? "")?.[1];
+      if (!token) return unauthorized("The request requires a token.");
 
       const deviceId = await findDevice(token);
       if (!deviceId) {
         return unauthorized("The token is invalid or was revoked.", 'error="invalid_token"');
       }
 
-      deviceIds.set(request, deviceId);
+      callers.set(request, { deviceId, cookieToken });
       return handle(request, server);
     }) as H;
   }
@@ -59,7 +67,8 @@ export function authenticator(db: BunSQLDatabase) {
   return {
     guard,
     guardAll,
-    currentDeviceId: (request: Request) => deviceIds.get(request),
+    currentDeviceId: (request: Request) => callers.get(request)?.deviceId,
+    cookieToken: (request: Request) => callers.get(request)?.cookieToken,
   };
 }
 

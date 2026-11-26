@@ -2,6 +2,7 @@ import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { authenticator } from "./http/auth";
 import { checkContractVersion, withContractVersion } from "./http/contract-version";
 import { problem } from "./http/problem";
+import { originPolicy, type OriginPolicy } from "./http/origin";
 import { allowedMethods, type Handler, mapHandlers } from "./http/routing";
 import { deviceRoutes } from "./modules/devices/devices.routes";
 import { notebookRoutes } from "./modules/notebooks/notebooks.routes";
@@ -10,10 +11,15 @@ import { taskRoutes } from "./modules/tasks/tasks.routes";
 
 export function serve(
   db: BunSQLDatabase,
-  { passwordHash, ...options }: { passwordHash: string; hostname?: string; port?: number },
+  {
+    passwordHash,
+    trustedOrigins = [],
+    ...options
+  }: { passwordHash: string; trustedOrigins?: readonly string[]; hostname?: string; port?: number },
 ) {
+  const origins = originPolicy(trustedOrigins);
   const auth = authenticator(db);
-  const routes = appRoutes(db, passwordHash, auth);
+  const routes = appRoutes(db, passwordHash, origins, auth);
 
   return Bun.serve({
     ...options,
@@ -35,10 +41,15 @@ export function serve(
   });
 }
 
-export function appRoutes(db: BunSQLDatabase, passwordHash: string, auth = authenticator(db)) {
+export function appRoutes(
+  db: BunSQLDatabase,
+  passwordHash: string,
+  origins: OriginPolicy = originPolicy([]),
+  auth = authenticator(db),
+) {
   return {
     ...auth.guardAll({ ...taskRoutes(db), ...notebookRoutes(db), ...noteRoutes(db) }),
-    ...deviceRoutes(db, passwordHash, auth),
+    ...deviceRoutes(db, passwordHash, auth, origins),
   };
 }
 

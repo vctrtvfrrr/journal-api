@@ -6,6 +6,8 @@ import { readBody } from "../../http/body";
 import { clientAddress, loginLimiter } from "./login-limiter";
 import { problem } from "../../http/problem";
 import { json, type Schema } from "../../http/json";
+import { type OriginPolicy, untrustedOrigin } from "../../http/origin";
+import { tokenCookie } from "../../http/token-cookie";
 import { devices } from "./devices.table";
 import { trimWhitespace } from "../../lib/text";
 
@@ -21,10 +23,16 @@ const loginSchema = z
   .object({
     password: z.string().min(1),
     name: z.string().overwrite(trimWhitespace).min(1).max(50),
+    token_delivery: z.enum(["body", "cookie"]).default("body"),
   })
   .strict();
 
-export function deviceRoutes(db: BunSQLDatabase, passwordHash: string, auth: Authenticator) {
+export function deviceRoutes(
+  db: BunSQLDatabase,
+  passwordHash: string,
+  auth: Authenticator,
+  origins: OriginPolicy,
+) {
   const limiter = loginLimiter();
 
   return {
@@ -32,6 +40,9 @@ export function deviceRoutes(db: BunSQLDatabase, passwordHash: string, auth: Aut
       async POST(request: Request, server: Bun.Server<undefined>) {
         const input = await readBody(request, loginSchema);
         if (input instanceof Response) return input;
+        if (input.token_delivery === "cookie" && !origins.comesFromTrustedOrigin(request)) {
+          return untrustedOrigin();
+        }
 
         const attempt = limiter.attempt(clientAddress(request, server));
         if ("retryAfterSeconds" in attempt) {
@@ -56,9 +67,16 @@ export function deviceRoutes(db: BunSQLDatabase, passwordHash: string, auth: Aut
           })
           .returning(deviceFields);
 
+        const location = `/devices/${device!.id}`;
+        if (input.token_delivery === "cookie") {
+          return json<Schema<"Device">>(device!, {
+            status: 201,
+            headers: { location, "set-cookie": tokenCookie(token) },
+          });
+        }
         return json<Schema<"AuthenticatedDevice">>(
           { ...device!, token },
-          { status: 201, headers: { location: `/devices/${device!.id}` } },
+          { status: 201, headers: { location } },
         );
       },
       GET: auth.guard(async (request) => {

@@ -10,12 +10,23 @@ import { TEST_PASSWORD } from "./password";
 export interface TestServer {
   api: ContractClient;
   clientFor: (token?: string) => ContractClient;
+  cookieClientFor: (token: string, fetchMetadata?: Record<string, string>) => ContractClient;
   login: (name?: string) => Promise<{ id: string; token: string }>;
+  loginWithCookie: (name?: string) => Promise<{ id: string; token: string }>;
   url: (path: string) => URL;
   sql: SQL;
 }
 
 export const contractVersion = { "contract-version": CONTRACT_VERSION };
+
+export const TRUSTED_ORIGIN = "https://app.journal.test";
+export const SAME_ORIGIN: Record<string, string> = { "sec-fetch-site": "same-origin" };
+
+const TOKEN_COOKIE = /^__Host-journal_token=([^;]+);/;
+
+export function cookieToken(response: Response) {
+  return TOKEN_COOKIE.exec(response.headers.get("set-cookie") ?? "")?.[1];
+}
 
 export async function withServer(run: (server: TestServer) => Promise<void>) {
   await using pool = connectDatabase().$client;
@@ -25,24 +36,38 @@ export async function withServer(run: (server: TestServer) => Promise<void>) {
   try {
     using server = serve(drizzle({ client: sql }), {
       passwordHash: masterPasswordHash(),
+      trustedOrigins: [TRUSTED_ORIGIN],
       hostname: "127.0.0.1",
       port: 0,
     });
     const baseUrl = server.url.href.replace(/\/$/, "");
-    const clientFor = (token?: string) => contractClient(baseUrl, token);
+    const clientFor = (token?: string) =>
+      contractClient(baseUrl, token ? { authorization: `Bearer ${token}` } : {});
+    const cookieClientFor = (token: string, fetchMetadata = SAME_ORIGIN) =>
+      contractClient(baseUrl, { cookie: `__Host-journal_token=${token}`, ...fetchMetadata });
 
     async function login(name = "Test device") {
       const { data } = await clientFor().POST("/devices", {
         body: { password: TEST_PASSWORD, name },
       });
-      return data!;
+      return data as { id: string; token: string };
+    }
+
+    async function loginWithCookie(name = "Browser") {
+      const { data, response } = await clientFor().POST("/devices", {
+        body: { password: TEST_PASSWORD, name, token_delivery: "cookie" },
+        headers: SAME_ORIGIN,
+      });
+      return { id: data!.id, token: cookieToken(response)! };
     }
 
     const { token } = await login();
     await run({
       api: clientFor(token),
       clientFor,
+      cookieClientFor,
       login,
+      loginWithCookie,
       url: (path) => new URL(path, server.url),
       sql,
     });
