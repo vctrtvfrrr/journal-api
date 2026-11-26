@@ -18,7 +18,7 @@ export function serve(
   }: { passwordHash: string; trustedOrigins?: readonly string[]; hostname?: string; port?: number },
 ) {
   const origins = originPolicy(trustedOrigins);
-  const auth = authenticator(db);
+  const auth = authenticator(db, origins);
   const routes = appRoutes(db, passwordHash, origins, auth);
 
   return Bun.serve({
@@ -45,7 +45,7 @@ export function appRoutes(
   db: BunSQLDatabase,
   passwordHash: string,
   origins: OriginPolicy = originPolicy([]),
-  auth = authenticator(db),
+  auth = authenticator(db, origins),
 ) {
   return {
     ...auth.guardAll({ ...taskRoutes(db), ...notebookRoutes(db), ...noteRoutes(db) }),

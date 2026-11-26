@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
+import { type OriginPolicy, untrustedOrigin } from "./origin";
 import { problem } from "./problem";
 import { type Handler, mapHandlers, type Routes } from "./routing";
 import { readTokenCookie } from "./token-cookie";
@@ -7,6 +8,7 @@ import { devices } from "../modules/devices/devices.table";
 
 const LAST_USED_RESOLUTION_MS = 60_000;
 const BEARER = /^Bearer +(\S+) *$/i;
+const DATA_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export type Authenticator = ReturnType<typeof authenticator>;
 
@@ -24,7 +26,7 @@ interface Caller {
   cookieToken?: string;
 }
 
-export function authenticator(db: BunSQLDatabase) {
+export function authenticator(db: BunSQLDatabase, origins: OriginPolicy) {
   const callers = new WeakMap<Request, Caller>();
 
   async function findDevice(token: string) {
@@ -53,6 +55,14 @@ export function authenticator(db: BunSQLDatabase) {
       const deviceId = await findDevice(token);
       if (!deviceId) {
         return unauthorized("The token is invalid or was revoked.", 'error="invalid_token"');
+      }
+
+      if (
+        cookieToken &&
+        DATA_CHANGING_METHODS.has(request.method) &&
+        !origins.comesFromTrustedOrigin(request)
+      ) {
+        return untrustedOrigin();
       }
 
       callers.set(request, { deviceId, cookieToken });

@@ -67,7 +67,10 @@ describe("POST /devices with token_delivery cookie", () => {
   test.each([
     ["without Sec-Fetch-Site", {}],
     ["cross-site", { "sec-fetch-site": "cross-site" }],
-    ["same-site from an untrusted origin", { "sec-fetch-site": "same-site", origin: "https://evil.journal.test" }],
+    [
+      "same-site from an untrusted origin",
+      { "sec-fetch-site": "same-site", origin: "https://evil.journal.test" },
+    ],
   ])("returns 403 %s", async (_, fetchMetadata) => {
     await withServer(async ({ clientFor }) => {
       const { response } = await clientFor().POST("/devices", {
