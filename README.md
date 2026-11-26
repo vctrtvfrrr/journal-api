@@ -87,3 +87,7 @@ The OpenAPI 3.1 contract for these endpoints lives in the `journal-spec` reposit
 Start the local PostgreSQL service and set `DATABASE_URL` as shown above. Then run `bun test`.
 
 Before the tests start, the preload script recreates the `journal_test` database on the same server, applies the migrations and sets `MASTER_PASSWORD_HASH` to a cheap hash of a test password. Each test logs a device in and rolls back its transaction.
+
+## Releases
+
+Every push to `master` that passes CI can publish a tag `vX.Y.Z` and a Gitea Release. The version comes from the Conventional Commits since the last tag: a breaking change (`!` or a `BREAKING CHANGE:` footer) bumps the minor in 0.x and the major from 1.0.0 on, `feat` bumps the minor, and `fix` and `perf` bump the patch. Other types publish nothing, and commits that do not follow Conventional Commits are ignored with a warning. A `Release-As: X.Y.Z` footer sets the version explicitly; it is the only way to reach 1.0.0. The API version is independent of the contract version, which the release notes state.

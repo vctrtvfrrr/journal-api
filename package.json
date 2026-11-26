@@ -1,12 +1,11 @@
 {
   "name": "journal-api",
-  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "bun --watch src/main.ts",
     "start": "bun src/main.ts",
-    "test": "CONTRACT_COVERAGE=1 bun test",
+    "test": "CONTRACT_COVERAGE=1 bun test ./src ./scripts",
     "gen:contract": "bun install --cwd scripts/contract-types --frozen-lockfile && scripts/contract-types/node_modules/.bin/openapi-typescript spec/openapi.yaml -o src/http/contract.gen.ts --default-non-nullable false",
     "typecheck": "bun run gen:contract && tsc --noEmit",
     "lint": "oxlint",
@@ -16,7 +15,8 @@
     "db:generate": "bun --bun drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
     "hash-password": "bun scripts/hash-password.ts",
-    "check:contract-tag": "bun scripts/check-contract-tag.ts"
+    "check:contract-tag": "bun scripts/check-contract-tag.ts",
+    "release": "bun scripts/release.ts"
   },
   "dependencies": {
     "drizzle-orm": "^1.0.0-rc.6",
