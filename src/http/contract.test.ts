@@ -2,6 +2,7 @@ import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { describe, expect, test } from "bun:test";
 import { contractVersion, withServer } from "../../test/api";
 import { expectContractResponse, operations } from "../../test/contract";
+import { healthRoutes } from "../modules/health/health.routes";
 import { appRoutes } from "../server";
 import { originPolicy } from "./origin";
 
@@ -13,27 +14,29 @@ function concrete(path: string) {
 
 describe("contract", () => {
   test("declares exactly the routes the API serves", () => {
-    const served = Object.entries(appRoutes({} as BunSQLDatabase, "", originPolicy([]))).flatMap(
-      ([path, handlers]) =>
-        Object.keys(handlers).map((method) => `${method} ${path.replaceAll(/:([^/]+)/g, "{$1}")}`),
+    const db = {} as BunSQLDatabase;
+    const routes = { ...healthRoutes(db), ...appRoutes(db, "", originPolicy([])) };
+    const served = Object.entries(routes).flatMap(([path, handlers]) =>
+      Object.keys(handlers).map((method) => `${method} ${path.replaceAll(/:([^/]+)/g, "{$1}")}`),
     );
     const declared = operations().map(({ method, path }) => `${method.toUpperCase()} ${path}`);
 
     expect(served.toSorted()).toEqual(declared.toSorted());
   });
 
-  test.each(operations().map(({ method, path }) => [method.toUpperCase(), path]))(
-    "%s %s rejects a request without Contract-Version",
-    async (method, path) => {
-      await withServer(async ({ url }) => {
-        const response = await fetch(url(concrete(path)), { method });
+  test.each(
+    operations()
+      .filter(({ operation }) => !operation["x-contract-version-exempt"])
+      .map(({ method, path }) => [method.toUpperCase(), path]),
+  )("%s %s rejects a request without Contract-Version", async (method, path) => {
+    await withServer(async ({ url }) => {
+      const response = await fetch(url(concrete(path)), { method });
 
-        await expectContractResponse(method, path, response.clone());
-        expect(response.status).toBe(400);
-        expect(((await response.json()) as { type: string }).type).toBe(UNSUPPORTED);
-      });
-    },
-  );
+      await expectContractResponse(method, path, response.clone());
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { type: string }).type).toBe(UNSUPPORTED);
+    });
+  });
 
   test.each(
     operations()

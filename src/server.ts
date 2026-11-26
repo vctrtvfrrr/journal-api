@@ -5,6 +5,7 @@ import { problem } from "./http/problem";
 import { originPolicy, type OriginPolicy } from "./http/origin";
 import { allowedMethods, type Handler, mapHandlers } from "./http/routing";
 import { deviceRoutes } from "./modules/devices/devices.routes";
+import { healthRoutes } from "./modules/health/health.routes";
 import { notebookRoutes } from "./modules/notebooks/notebooks.routes";
 import { noteRoutes } from "./modules/notes/notes.routes";
 import { taskRoutes } from "./modules/tasks/tasks.routes";
@@ -23,7 +24,10 @@ export function serve(
 
   return Bun.serve({
     ...options,
-    routes: mapHandlers(routes, (handle) => withHttpPolicies(handle, origins)),
+    routes: {
+      ...healthRoutes(db),
+      ...mapHandlers(routes, (handle) => withHttpPolicies(handle, origins)),
+    },
     fetch: withHttpPolicies(
       auth.guard((request) => {
         const allowed = allowedMethods(routes, new URL(request.url).pathname);
