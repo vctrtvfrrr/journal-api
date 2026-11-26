@@ -222,6 +222,63 @@ describe("GET /devices", () => {
   });
 });
 
+const EXPIRED_COOKIE =
+  "__Host-journal_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict";
+
+describe("GET /devices/current", () => {
+  test("returns the calling Device and sets the cookie again with a full Max-Age", async () => {
+    await withServer(async ({ cookieClientFor, loginWithCookie }) => {
+      const browser = await loginWithCookie("Browser");
+
+      const { data: device, response } = await cookieClientFor(browser.token).GET(
+        "/devices/current",
+      );
+
+      expect(response.status).toBe(200);
+      expect(device).toEqual({
+        id: browser.id,
+        name: "Browser",
+        user_agent: expect.any(String),
+        created_at: expect.any(String),
+        last_used_at: expect.any(String),
+      });
+      expect(response.headers.get("set-cookie")).toBe(
+        `__Host-journal_token=${browser.token}; Path=/; Max-Age=34560000; HttpOnly; Secure; SameSite=Strict`,
+      );
+    });
+  });
+
+  test("does not set the cookie for a Bearer request", async () => {
+    await withServer(async ({ api }) => {
+      const { data: device, response } = await api.GET("/devices/current");
+
+      expect(device!.name).toBe("Test device");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    });
+  });
+});
+
+describe("DELETE /devices/current", () => {
+  test("logs the calling Device out and expires the cookie", async () => {
+    await withServer(async ({ cookieClientFor, loginWithCookie }) => {
+      const browser = cookieClientFor((await loginWithCookie()).token);
+
+      const { response } = await browser.DELETE("/devices/current");
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("set-cookie")).toBe(EXPIRED_COOKIE);
+      expect((await browser.GET("/tasks")).response.status).toBe(401);
+    });
+  });
+
+  test("logs a Bearer Device out", async () => {
+    await withServer(async ({ api }) => {
+      expect((await api.DELETE("/devices/current")).response.status).toBe(204);
+      expect((await api.GET("/tasks")).response.status).toBe(401);
+    });
+  });
+});
+
 describe("DELETE /devices/:id", () => {
   test("revokes another device, whose token stops working at once", async () => {
     await withServer(async ({ api, clientFor, login }) => {
@@ -232,6 +289,7 @@ describe("DELETE /devices/:id", () => {
       });
 
       expect(response.status).toBe(204);
+      expect(response.headers.get("set-cookie")).toBeNull();
       expect((await clientFor(phone.token).GET("/tasks")).response.status).toBe(401);
       const { data: devices } = await api.GET("/devices");
       expect(devices!.map((device) => device.name)).toEqual(["Test device"]);
@@ -243,9 +301,12 @@ describe("DELETE /devices/:id", () => {
       const { data: devices } = await api.GET("/devices");
       const [self] = devices!;
 
-      expect(
-        (await api.DELETE("/devices/{id}", { params: { path: { id: self!.id } } })).response.status,
-      ).toBe(204);
+      const { response } = await api.DELETE("/devices/{id}", {
+        params: { path: { id: self!.id } },
+      });
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("set-cookie")).toBe(EXPIRED_COOKIE);
       expect((await api.GET("/tasks")).response.status).toBe(401);
     });
   });

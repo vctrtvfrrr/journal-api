@@ -7,7 +7,7 @@ import { clientAddress, loginLimiter } from "./login-limiter";
 import { problem } from "../../http/problem";
 import { json, type Schema } from "../../http/json";
 import { type OriginPolicy, untrustedOrigin } from "../../http/origin";
-import { tokenCookie } from "../../http/token-cookie";
+import { expiredTokenCookie, tokenCookie } from "../../http/token-cookie";
 import { devices } from "./devices.table";
 import { trimWhitespace } from "../../lib/text";
 
@@ -34,6 +34,14 @@ export function deviceRoutes(
   origins: OriginPolicy,
 ) {
   const limiter = loginLimiter();
+
+  async function revoke(id: string) {
+    const revoked = await db
+      .delete(devices)
+      .where(eq(devices.id, id))
+      .returning({ id: devices.id });
+    return revoked.length > 0;
+  }
 
   return {
     "/devices": {
@@ -91,19 +99,36 @@ export function deviceRoutes(
         );
       }),
     },
+    "/devices/current": {
+      GET: auth.guard(async (request) => {
+        const [device] = await db
+          .select(deviceFields)
+          .from(devices)
+          .where(eq(devices.id, auth.currentDeviceId(request)!));
+
+        const cookieToken = auth.cookieToken(request);
+        return json<Schema<"Device">>(device!, {
+          headers: cookieToken ? { "set-cookie": tokenCookie(cookieToken) } : {},
+        });
+      }),
+      DELETE: auth.guard(async (request) => {
+        await revoke(auth.currentDeviceId(request)!);
+        return loggedOut();
+      }),
+    },
     "/devices/:id": {
       DELETE: auth.guard(async (request: Bun.BunRequest<"/devices/:id">) => {
         const id = z.uuid().safeParse(request.params.id);
         if (!id.success) return problem(400, "Device ID must be a UUID.");
 
-        const [device] = await db
-          .delete(devices)
-          .where(eq(devices.id, id.data))
-          .returning({ id: devices.id });
-
-        if (!device) return problem(404, `Device ${id.data} does not exist.`);
+        if (!(await revoke(id.data))) return problem(404, `Device ${id.data} does not exist.`);
+        if (id.data === auth.currentDeviceId(request)) return loggedOut();
         return new Response(null, { status: 204 });
       }),
     },
   };
+}
+
+function loggedOut() {
+  return new Response(null, { status: 204, headers: { "set-cookie": expiredTokenCookie() } });
 }
