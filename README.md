@@ -96,7 +96,7 @@ Before the tests start, the preload script recreates the `journal_test` database
 
 Production runs at `https://journal.victor.etc.br/api` as the `journal-api` Application Stack on the CodeLab VPS, deployed with [`deploy-stack`](https://git.codelab.tec.br/codelab/deploy-stack). Traefik routes the `/api/` prefix of the host to the API and strips it, so the web client on the same host calls the API same-origin and `TRUSTED_ORIGINS` stays empty. The API uses the shared PostgreSQL database `journal`.
 
-Every release that CI publishes also builds the image `git.codelab.tec.br/vctrtvfrrr/journal-api:vX.Y.Z`, pushes it, and deploys [`compose.yml`](compose.yml) with that tag. The repository secrets `DATABASE_URL` and `MASTER_PASSWORD` (the hash, with each `$` written as `$$`) become the stack's `.env`, and the user secret `REGISTRY_TOKEN` logs in to the registry. To roll back, re-run the `deploy` job of an earlier release.
+Every release that CI publishes also builds the image `git.codelab.tec.br/vctrtvfrrr/journal-api:vX.Y.Z`, pushes it, and deploys [`compose.yml`](compose.yml) with that tag. The repository secrets `DATABASE_URL` and `MASTER_PASSWORD_HASH` (with each `$` written as `$$`) become the stack's `.env`, and the user secret `REGISTRY_TOKEN` logs in to the registry. To roll back, re-run the `deploy` job of an earlier release.
 
 ## Releases
 

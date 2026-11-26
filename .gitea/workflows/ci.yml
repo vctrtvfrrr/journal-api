@@ -123,4 +123,4 @@ jobs:
           image-tag: ${{ env.TAG }}
         env:
           APPENV_DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          APPENV_MASTER_PASSWORD_HASH: ${{ secrets.MASTER_PASSWORD }}
+          APPENV_MASTER_PASSWORD_HASH: ${{ secrets.MASTER_PASSWORD_HASH }}
