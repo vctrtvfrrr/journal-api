@@ -27,12 +27,13 @@ function insertNote(
     createdAt?: string;
     deleted?: boolean;
     notebookId?: string;
+    content?: string;
   },
 ) {
   return sql`
     INSERT INTO notes (id, notebook_id, content, date, date_precision, created_at, updated_at, deleted_at)
     VALUES (
-      ${note.id}, ${note.notebookId ?? notebookId}, ${`Note ${note.id.slice(-2)}`}, ${note.date}, ${note.precision}::note_date_precision,
+      ${note.id}, ${note.notebookId ?? notebookId}, ${note.content ?? `Note ${note.id.slice(-2)}`}, ${note.date}, ${note.precision}::note_date_precision,
       ${note.createdAt ?? "2026-01-01T10:00:00Z"}, ${note.createdAt ?? "2026-01-01T10:00:00Z"},
       ${note.deleted ? new Date() : null}
     )
@@ -52,15 +53,30 @@ function localNow() {
   };
 }
 
+type TimelineQuery = {
+  notebook: string;
+  cursor?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+};
+
+function pageLinks(response: Response) {
+  const links: Partial<Record<"next" | "prev", { params: { query: TimelineQuery } }>> = {};
+  for (const [, path, rel] of (response.headers.get("link") ?? "").matchAll(
+    /<([^>]+)>; rel="(next|prev)"/g,
+  )) {
+    const url = new URL(path!, "http://localhost");
+    expect(url.pathname).toBe("/notes");
+    links[rel as "next" | "prev"] = {
+      params: { query: Object.fromEntries(url.searchParams) as TimelineQuery },
+    };
+  }
+  return links;
+}
+
 function nextPage(response: Response) {
-  const link = response.headers.get("link");
-  if (!link) return null;
-  const path = /^<([^>]+)>; rel="next"$/.exec(link)?.[1];
-  if (!path) return null;
-  const next = new URL(path, "http://localhost");
-  expect(next.pathname).toBe("/notes");
-  const query = Object.fromEntries(next.searchParams) as { notebook: string; cursor?: string };
-  return { params: { query } };
+  return pageLinks(response).next ?? null;
 }
 
 describe("GET /notes", () => {
@@ -174,6 +190,269 @@ describe("GET /notes", () => {
 
       expect(data!.length).toBe(50);
       expect(response.headers.get("link")).toBeNull();
+    });
+  });
+
+  test("finds notes whose content contains the search text, ignoring case and accents", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      await insertNote(sql, {
+        id: noteId(1),
+        date: "2026-03-01",
+        precision: "day",
+        content: "Tomei um CAFÉ",
+      });
+      await insertNote(sql, {
+        id: noteId(2),
+        date: "2026-03-02",
+        precision: "day",
+        content: "CAFETERIA nova",
+      });
+      await insertNote(sql, {
+        id: noteId(3),
+        date: "2026-03-03",
+        precision: "day",
+        content: "Cafe\u0301 decomposto",
+      });
+      await insertNote(sql, {
+        id: noteId(4),
+        date: "2026-03-04",
+        precision: "day",
+        content: "Chá verde",
+      });
+      await insertNote(sql, {
+        id: noteId(5),
+        date: "2026-03-05",
+        precision: "day",
+        content: "100% café",
+      });
+
+      const { data } = await api.GET("/notes", {
+        params: { query: { notebook: notebookId, q: "  cafe " } },
+      });
+      const { data: percent } = await api.GET("/notes", {
+        params: { query: { notebook: notebookId, q: "0%" } },
+      });
+
+      expect(data!.map((note) => note.id)).toEqual([5, 3, 2, 1].map((index) => noteId(index)));
+      expect(percent!.map((note) => note.id)).toEqual([noteId(5)]);
+    });
+  });
+
+  test("finds notes whose date period overlaps the from and to range", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      await insertNote(sql, { id: noteId(1), date: "2025-01-01 00:00", precision: "year" });
+      await insertNote(sql, { id: noteId(2), date: "2025-03-01 00:00", precision: "month" });
+      await insertNote(sql, { id: noteId(3), date: "2025-03-15 10:30", precision: "minute" });
+      await insertNote(sql, { id: noteId(4), date: "2025-02-28 00:00", precision: "day" });
+      await insertNote(sql, { id: noteId(5), date: "2025-04-01 00:00", precision: "hour" });
+      await insertNote(sql, { id: noteId(6), date: "2024-12-31 23:59", precision: "minute" });
+
+      async function idsFor(query: { q?: string; from?: string; to?: string }) {
+        const { data, response } = await api.GET("/notes", {
+          params: { query: { notebook: notebookId, ...query } },
+        });
+        expect(response.status).toBe(200);
+        return data!.map((note) => Number(note.id.slice(-2)));
+      }
+
+      expect(await idsFor({ from: "2025-03", to: "2025-03" })).toEqual([3, 2, 1]);
+      expect(await idsFor({ from: "2025-03-15T10:30" })).toEqual([5, 3, 2, 1]);
+      expect(await idsFor({ to: "2025-02-28" })).toEqual([4, 1, 6]);
+      expect(await idsFor({ from: "2025", to: "2025" })).toEqual([5, 3, 2, 4, 1]);
+      expect(await idsFor({ q: "note 04", to: "2025-02" })).toEqual([4]);
+      expect(await idsFor({ from: "9999-12-31T23:59", to: "9999" })).toEqual([]);
+    });
+  });
+
+  test("pages through filtered notes, repeating the filters in the link", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      for (let index = 1; index <= 120; index++) {
+        await insertNote(sql, {
+          id: noteId(index),
+          date: "2026-03-15",
+          precision: "day",
+          content: index % 2 ? "Café" : "Chá",
+        });
+      }
+
+      const filters = { notebook: notebookId, q: "cafe", from: "2026-03", to: "2026" };
+      const seen: string[] = [];
+      let page: ReturnType<typeof nextPage> = { params: { query: filters } };
+      while (page) {
+        const { data, response } = await api.GET("/notes", page);
+        expect(response.status).toBe(200);
+        seen.push(...data!.map((note) => note.id));
+        page = nextPage(response);
+        if (page) expect(page.params.query).toEqual({ ...filters, cursor: expect.any(String) });
+      }
+
+      expect(seen).toEqual(Array.from({ length: 60 }, (_, index) => noteId(119 - 2 * index)));
+    });
+  });
+
+  test.each([
+    ["a different q", { q: "cha" }],
+    ["a different from", { from: "2026" }],
+    ["a different to", { to: "2026-03" }],
+    ["no filters", { q: undefined, from: undefined, to: undefined }],
+  ])("rejects a cursor sent with %s", async (_, changed) => {
+    await withNotebook(async ({ api, sql }) => {
+      for (let index = 1; index <= 51; index++) {
+        await insertNote(sql, { id: noteId(index), date: "2026-03-15", precision: "day" });
+      }
+      const first = await api.GET("/notes", {
+        params: { query: { notebook: notebookId, q: "note", from: "2026-03", to: "2026" } },
+      });
+      const next = nextPage(first.response)!;
+
+      const { error, response } = await api.GET("/notes", {
+        params: { query: { ...next.params.query, ...changed } },
+      });
+
+      expect(response.status).toBe(400);
+      expect(error).toMatchObject({
+        detail: "The cursor belongs to a page with different q, from or to.",
+      });
+    });
+  });
+
+  test("pages back to the newest note through prev links, without repeating or skipping notes", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      for (let index = 1; index <= 120; index++) {
+        await insertNote(sql, { id: noteId(index), date: "2026-03-15", precision: "day" });
+      }
+
+      const forward: string[][] = [];
+      let page: ReturnType<typeof nextPage> = timeline;
+      let lastResponse!: Response;
+      while (page) {
+        const { data, response } = await api.GET("/notes", page);
+        forward.push(data!.map((note) => note.id));
+        if (forward.length === 1) expect(pageLinks(response).prev).toBeUndefined();
+        lastResponse = response;
+        page = nextPage(response);
+      }
+
+      const backward: string[][] = [];
+      let previous = pageLinks(lastResponse).prev;
+      while (previous) {
+        const { data, response } = await api.GET("/notes", previous);
+        backward.push(data!.map((note) => note.id));
+        expect(pageLinks(response).next).toBeDefined();
+        previous = pageLinks(response).prev;
+      }
+
+      expect(forward.map((ids) => ids.length)).toEqual([50, 50, 20]);
+      expect(backward).toEqual(forward.slice(0, -1).toReversed());
+    });
+  });
+
+  test("starts the timeline at to and pages up to the newest note and back down", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      for (let index = 1; index <= 120; index++) {
+        const date = new Date(Date.UTC(2026, 0, index)).toISOString().slice(0, 10);
+        await insertNote(sql, { id: noteId(index), date, precision: "day" });
+      }
+      const descending = (from: number, to: number) =>
+        Array.from({ length: from - to + 1 }, (_, offset) => noteId(from - offset));
+
+      const first = await api.GET("/notes", {
+        params: { query: { notebook: notebookId, to: "2026-03-01" } },
+      });
+      expect(first.data!.map((note) => note.id)).toEqual(descending(60, 11));
+      expect(pageLinks(first.response).next).toBeDefined();
+
+      const up: string[] = [];
+      let previous = pageLinks(first.response).prev;
+      let top!: Response;
+      while (previous) {
+        const { data, response } = await api.GET("/notes", previous);
+        up.unshift(...data!.map((note) => note.id));
+        top = response;
+        previous = pageLinks(response).prev;
+      }
+      expect(up).toEqual(descending(120, 61));
+
+      const down: string[] = [];
+      let page = pageLinks(top).next;
+      while (page) {
+        const { data, response } = await api.GET("/notes", page);
+        down.push(...data!.map((note) => note.id));
+        page = pageLinks(response).next;
+      }
+      expect(down).toEqual(descending(110, 1));
+    });
+  });
+
+  test("links an empty first page to newer notes after to that match the other filters", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      await insertNote(sql, {
+        id: noteId(1),
+        date: "2026-02-01",
+        precision: "day",
+        content: "Café",
+      });
+      await insertNote(sql, {
+        id: noteId(2),
+        date: "2026-03-01",
+        precision: "day",
+        content: "Chá",
+      });
+
+      const first = await api.GET("/notes", {
+        params: { query: { notebook: notebookId, q: "cafe", to: "2025" } },
+      });
+      const unmatched = await api.GET("/notes", {
+        params: { query: { notebook: notebookId, q: "mate", to: "2025" } },
+      });
+
+      expect(first.data).toEqual([]);
+      expect(pageLinks(first.response).next).toBeUndefined();
+      expect(unmatched.response.headers.get("link")).toBeNull();
+      const newer = await api.GET("/notes", pageLinks(first.response).prev!);
+      expect(newer.data!.map((note) => note.id)).toEqual([noteId(1)]);
+      expect(newer.response.headers.get("link")).toBeNull();
+    });
+  });
+
+  const qLength = "The q query parameter must have 1 to 200 characters.";
+  const invalidFrom =
+    "The from query parameter must be a Partial Date that exists, such as 2025-03.";
+  const invalidTo = "The to query parameter must be a Partial Date that exists, such as 2025-03.";
+  const invertedRange = "The from query parameter must not start after the end of to.";
+
+  test.each([
+    ["an empty q", { q: "" }, qLength],
+    ["a whitespace-only q", { q: "   " }, qLength],
+    ["a q longer than 200 characters", { q: "a".repeat(201) }, qLength],
+    ["a from that is not canonical", { from: "2025-3" }, invalidFrom],
+    ["a from that does not exist", { from: "2025-02-30" }, invalidFrom],
+    ["a to that does not exist", { to: "2025-13" }, invalidTo],
+    ["a from after the end of to", { from: "2025-03-01", to: "2025-02" }, invertedRange],
+  ])("rejects %s", async (_, filters, detail) => {
+    await withNotebook(async ({ api }) => {
+      const { error, response } = await api.GET("/notes", {
+        params: { query: { notebook: notebookId, ...filters } },
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.headers.get("content-type")).toBe("application/problem+json");
+      expect(error).toMatchObject({ detail });
+    });
+  });
+
+  test.each([
+    ["a q of 200 characters after trimming", { q: ` ${"a".repeat(200)} ` }],
+    ["a range of a single minute", { from: "2025-03-01T10:30", to: "2025-03-01T10:30" }],
+    ["a from inside the period of to", { from: "2025-03-31T23:59", to: "2025-03" }],
+    ["future bounds", { from: "9998", to: "9999-12-31T23:59" }],
+  ])("accepts %s", async (_, filters) => {
+    await withNotebook(async ({ api }) => {
+      const { response } = await api.GET("/notes", {
+        params: { query: { notebook: notebookId, ...filters } },
+      });
+
+      expect(response.status).toBe(200);
     });
   });
 

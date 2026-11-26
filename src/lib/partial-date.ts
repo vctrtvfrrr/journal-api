@@ -81,3 +81,30 @@ function localNow() {
     `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
   );
 }
+
+export function lastMinuteOf({ date, date_precision: precision }: StoredDate) {
+  if (precision === "minute") return date;
+
+  const [year, month, day, hour] = date.split(/[- :]/).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const nextPeriod = new Date(0);
+  nextPeriod.setUTCFullYear(
+    year + (precision === "year" ? 1 : 0),
+    month - 1 + (precision === "month" ? 1 : 0),
+    day + (precision === "day" ? 1 : 0),
+  );
+  nextPeriod.setUTCHours(hour + (precision === "hour" ? 1 : 0), -1);
+  return formatMinute(nextPeriod);
+}
+
+function formatMinute(moment: Date) {
+  const pad = (value: number, length = 2) => String(value).padStart(length, "0");
+  return (
+    `${pad(moment.getUTCFullYear(), 4)}-${pad(moment.getUTCMonth() + 1)}-${pad(moment.getUTCDate())} ` +
+    `${pad(moment.getUTCHours())}:${pad(moment.getUTCMinutes())}:00`
+  );
+}

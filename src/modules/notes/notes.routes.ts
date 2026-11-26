@@ -1,21 +1,14 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { z } from "zod";
 import { readBody } from "../../http/body";
 import { isActiveNotebook, notebookNotFound } from "../notebooks/notebooks.routes";
-import {
-  formatPartialDate,
-  isInFuture,
-  isRealMoment,
-  parsePartialDate,
-  type StoredDate,
-} from "../../lib/partial-date";
+import { formatPartialDate, isInFuture, parsePartialDate } from "../../lib/partial-date";
 import { problem } from "../../http/problem";
 import { json, type Schema } from "../../http/json";
-import { notes } from "./notes.table";
+import { notes, type StoredNote, storedNoteFields } from "./notes.table";
+import { parseCursor, parseFilters, readTimeline } from "./timeline";
 import { trimWhitespace } from "../../lib/text";
-
-const PAGE_SIZE = 50;
 
 const noteDate = z.string().transform((text, context) => {
   const stored = parsePartialDate(text);
@@ -44,24 +37,6 @@ const newNoteSchema = z
   .strict();
 
 const noteChangesSchema = newNoteSchema.partial();
-
-const storedNoteFields = {
-  id: notes.id,
-  notebook_id: notes.notebook_id,
-  content: notes.content,
-  date: notes.date,
-  date_precision: notes.date_precision,
-  created_at: notes.created_at,
-  updated_at: notes.updated_at,
-};
-
-type StoredNote = StoredDate & {
-  id: string;
-  notebook_id: string;
-  content: string;
-  created_at: Date;
-  updated_at: Date;
-};
 
 export function noteRoutes(db: BunSQLDatabase) {
   async function findNote(id: string) {
@@ -92,43 +67,16 @@ export function noteRoutes(db: BunSQLDatabase) {
           return notebookNotFound(notebookId.data);
         }
 
+        const filters = parseFilters(params, notebookId.data);
+        if (filters instanceof Response) return filters;
         const cursorParam = params.get("cursor");
-        const cursor = cursorParam === null ? undefined : decodeCursor(cursorParam);
-        if (cursor === null) return problem(400, "The cursor is invalid.");
+        const cursor = cursorParam === null ? undefined : parseCursor(cursorParam, filters);
+        if (cursor instanceof Response) return cursor;
 
-        const rows = await db
-          .select({
-            ...storedNoteFields,
-            exact_created_at: sql<string>`to_char(${notes.created_at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-          })
-          .from(notes)
-          .where(
-            and(
-              eq(notes.notebook_id, notebookId.data),
-              isNull(notes.deleted_at),
-              cursor &&
-                sql`(${notes.date}, ${notes.date_precision}, ${notes.created_at}, ${notes.id}) < (${cursor.date}::timestamp, ${cursor.date_precision}::note_date_precision, ${cursor.created_at}::timestamptz, ${cursor.id}::uuid)`,
-            ),
-          )
-          .orderBy(
-            desc(notes.date),
-            desc(notes.date_precision),
-            desc(notes.created_at),
-            desc(notes.id),
-          )
-          .limit(PAGE_SIZE + 1);
-
-        const page = rows.slice(0, PAGE_SIZE);
+        const page = await readTimeline(db, filters, cursor);
         const headers = new Headers();
-        const last = page.at(-1);
-        if (rows.length > PAGE_SIZE && last) {
-          headers.set(
-            "link",
-            `</notes?notebook=${notebookId.data}&cursor=${encodeCursor(last)}>; rel="next"`,
-          );
-        }
-
-        return json<Schema<"Note">[]>(page.map(toApi), { headers });
+        if (page.link) headers.set("link", page.link);
+        return json<Schema<"Note">[]>(page.notes.map(toApi), { headers });
       },
       async POST(request: Request) {
         const input = await readBody(request, newNoteSchema);
@@ -214,52 +162,6 @@ function toApi(note: StoredNote) {
     created_at: note.created_at,
     updated_at: note.updated_at,
   };
-}
-
-interface Cursor extends StoredDate {
-  created_at: string;
-  id: string;
-}
-
-// The exact creation instant keeps microseconds, which a JavaScript Date would drop.
-const EXACT_UTC_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.\d{6}Z$/;
-
-const cursorSchema = z.tuple([z.string(), z.string(), z.uuidv7()]);
-
-function encodeCursor(note: StoredNote & { exact_created_at: string }) {
-  const values = [formatPartialDate(note), note.exact_created_at, note.id];
-  return Buffer.from(JSON.stringify(values)).toString("base64url");
-}
-
-function decodeCursor(text: string): Cursor | null {
-  let values: unknown;
-  try {
-    values = JSON.parse(Buffer.from(text, "base64url").toString());
-  } catch {
-    return null;
-  }
-
-  const parsed = cursorSchema.safeParse(values);
-  if (!parsed.success) return null;
-  const [date, createdAt, id] = parsed.data;
-
-  const stored = parsePartialDate(date);
-  if (!stored || !isExactUtcInstant(createdAt)) return null;
-  return { ...stored, created_at: createdAt, id };
-}
-
-function isExactUtcInstant(text: string) {
-  const match = EXACT_UTC_INSTANT.exec(text);
-  if (!match) return false;
-  const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
-  return isRealMoment({
-    year: year!,
-    month: month!,
-    day: day!,
-    hour: hour!,
-    minute: minute!,
-    second: second!,
-  });
 }
 
 type NoteRequest = Bun.BunRequest<"/notes/:id">;
