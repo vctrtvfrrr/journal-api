@@ -24,6 +24,10 @@ export const SAME_ORIGIN: Record<string, string> = { "sec-fetch-site": "same-ori
 
 const TOKEN_COOKIE = /^__Host-journal_token=([^;]+);/;
 
+export function cookieHeader(token: string) {
+  return { cookie: `__Host-journal_token=${token}` };
+}
+
 export function cookieToken(response: Response) {
   return TOKEN_COOKIE.exec(response.headers.get("set-cookie") ?? "")?.[1];
 }
@@ -44,13 +48,14 @@ export async function withServer(run: (server: TestServer) => Promise<void>) {
     const clientFor = (token?: string) =>
       contractClient(baseUrl, token ? { authorization: `Bearer ${token}` } : {});
     const cookieClientFor = (token: string, fetchMetadata = SAME_ORIGIN) =>
-      contractClient(baseUrl, { cookie: `__Host-journal_token=${token}`, ...fetchMetadata });
+      contractClient(baseUrl, { ...cookieHeader(token), ...fetchMetadata });
 
     async function login(name = "Test device") {
       const { data } = await clientFor().POST("/devices", {
         body: { password: TEST_PASSWORD, name },
       });
-      return data as { id: string; token: string };
+      if (!data || !("token" in data)) throw new Error("The login did not return a token.");
+      return data;
     }
 
     async function loginWithCookie(name = "Browser") {

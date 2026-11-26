@@ -111,6 +111,43 @@ describe("POST /devices with token_delivery cookie", () => {
     });
   });
 
+  test("checks the origin before the attempt limit", async () => {
+    await withServer(async ({ clientFor }) => {
+      const anonymous = clientFor();
+      const blockedIp = { "x-forwarded-for": "198.51.100.7" };
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await anonymous.POST("/devices", {
+          body: { password: "wrong", name: "x" },
+          headers: blockedIp,
+        });
+      }
+
+      const { response } = await anonymous.POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "x", token_delivery: "cookie" },
+        headers: { ...blockedIp, "sec-fetch-site": "cross-site" },
+      });
+
+      expect(response.status).toBe(403);
+    });
+  });
+
+  test("checks the content type before the origin", async () => {
+    await withServer(async ({ url }) => {
+      const response = await fetch(url("/devices"), {
+        method: "POST",
+        headers: {
+          ...contractVersion,
+          "content-type": "text/plain",
+          "sec-fetch-site": "cross-site",
+        },
+        body: JSON.stringify({ password: TEST_PASSWORD, name: "x", token_delivery: "cookie" }),
+      });
+      await expectContractResponse("POST", "/devices", response.clone());
+
+      expect(response.status).toBe(415);
+    });
+  });
+
   test("checks the body before the origin", async () => {
     await withServer(async ({ clientFor }) => {
       const { response } = await clientFor().POST("/devices", {

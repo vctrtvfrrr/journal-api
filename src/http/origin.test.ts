@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { contractVersion, SAME_ORIGIN, TRUSTED_ORIGIN, withServer } from "../../test/api";
+import {
+  contractVersion,
+  cookieHeader,
+  SAME_ORIGIN,
+  TRUSTED_ORIGIN,
+  withServer,
+} from "../../test/api";
 import { expectContractResponse, operations } from "../../test/contract";
 
 const UNTRUSTED_REQUESTS: [string, Record<string, string>][] = [
@@ -32,7 +38,7 @@ describe("origin of cookie requests", () => {
             method,
             headers: {
               ...contractVersion,
-              cookie: `__Host-journal_token=${token}`,
+              ...cookieHeader(token),
               ...fetchMetadata,
             },
           });
@@ -73,30 +79,35 @@ describe("origin of cookie requests", () => {
   });
 
   test("does not check requests with a Bearer token, which ignore the cookie", async () => {
-    await withServer(async ({ login, loginWithCookie, url }) => {
+    await withServer(async ({ clientFor, login, loginWithCookie }) => {
       const bearer = await login("Phone");
       const cookie = await loginWithCookie();
 
-      const response = await fetch(url("/tasks"), {
-        method: "POST",
-        headers: {
-          ...contractVersion,
-          authorization: `Bearer ${bearer.token}`,
-          cookie: `__Host-journal_token=${cookie.token}`,
-          "sec-fetch-site": "cross-site",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ title: "Water the plants" }),
+      const { response } = await clientFor(bearer.token).POST("/tasks", {
+        body: { title: "Water the plants" },
+        headers: { ...cookieHeader(cookie.token), "sec-fetch-site": "cross-site" },
       });
 
       expect(response.status).toBe(201);
+    });
+  });
+
+  test("authenticates by an Authorization header even when it is invalid and the cookie is valid", async () => {
+    await withServer(async ({ clientFor, loginWithCookie }) => {
+      const cookie = await loginWithCookie();
+
+      const { response } = await clientFor("jrnl_unknown").GET("/tasks", {
+        headers: { ...cookieHeader(cookie.token), ...SAME_ORIGIN },
+      });
+
+      expect(response.status).toBe(401);
     });
   });
 });
 
 describe("check order for cookie requests", () => {
   const crossSite = (token: string) => ({
-    cookie: `__Host-journal_token=${token}`,
+    ...cookieHeader(token),
     "sec-fetch-site": "cross-site",
   });
 
@@ -105,6 +116,7 @@ describe("check order for cookie requests", () => {
       const { token } = await loginWithCookie();
 
       const response = await fetch(url("/tasks"), { method: "POST", headers: crossSite(token) });
+      await expectContractResponse("POST", "/tasks", response.clone());
 
       expect(response.status).toBe(400);
     });
@@ -116,6 +128,7 @@ describe("check order for cookie requests", () => {
         method: "POST",
         headers: { ...contractVersion, ...crossSite("jrnl_unknown") },
       });
+      await expectContractResponse("POST", "/tasks", response.clone());
 
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(

@@ -6,7 +6,7 @@ import { readBody } from "../../http/body";
 import { clientAddress, loginLimiter } from "./login-limiter";
 import { problem } from "../../http/problem";
 import { json, type Schema } from "../../http/json";
-import { type OriginPolicy, untrustedOrigin } from "../../http/origin";
+import type { OriginPolicy } from "../../http/origin";
 import { expiredTokenCookie, tokenCookie } from "../../http/token-cookie";
 import { devices } from "./devices.table";
 import { trimWhitespace } from "../../lib/text";
@@ -48,9 +48,8 @@ export function deviceRoutes(
       async POST(request: Request, server: Bun.Server<undefined>) {
         const input = await readBody(request, loginSchema);
         if (input instanceof Response) return input;
-        if (input.token_delivery === "cookie" && !origins.comesFromTrustedOrigin(request)) {
-          return untrustedOrigin();
-        }
+        const rejection = input.token_delivery === "cookie" && origins.rejectUntrusted(request);
+        if (rejection) return rejection;
 
         const attempt = limiter.attempt(clientAddress(request, server));
         if ("retryAfterSeconds" in attempt) {

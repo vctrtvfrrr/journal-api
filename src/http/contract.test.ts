@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { contractVersion, withServer } from "../../test/api";
 import { expectContractResponse, operations } from "../../test/contract";
 import { appRoutes } from "../server";
+import { originPolicy } from "./origin";
 
 const UNSUPPORTED = "tag:journal,2026:contract-version-unsupported";
 
@@ -12,8 +13,9 @@ function concrete(path: string) {
 
 describe("contract", () => {
   test("declares exactly the routes the API serves", () => {
-    const served = Object.entries(appRoutes({} as BunSQLDatabase, "")).flatMap(([path, handlers]) =>
-      Object.keys(handlers).map((method) => `${method} ${path.replaceAll(/:([^/]+)/g, "{$1}")}`),
+    const served = Object.entries(appRoutes({} as BunSQLDatabase, "", originPolicy([]))).flatMap(
+      ([path, handlers]) =>
+        Object.keys(handlers).map((method) => `${method} ${path.replaceAll(/:([^/]+)/g, "{$1}")}`),
     );
     const declared = operations().map(({ method, path }) => `${method.toUpperCase()} ${path}`);
 

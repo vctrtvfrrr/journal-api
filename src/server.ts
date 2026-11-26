@@ -42,7 +42,7 @@ export function serve(
 export function appRoutes(
   db: BunSQLDatabase,
   passwordHash: string,
-  origins: OriginPolicy = originPolicy([]),
+  origins: OriginPolicy,
   auth = authenticator(db, origins),
 ) {
   return {
