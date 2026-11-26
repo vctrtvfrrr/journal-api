@@ -117,8 +117,8 @@ export function deviceRoutes(
     },
     "/devices/:id": {
       DELETE: auth.guard(async (request: Bun.BunRequest<"/devices/:id">) => {
-        const id = z.uuid().safeParse(request.params.id);
-        if (!id.success) return problem(400, "Device ID must be a UUID.");
+        const id = z.uuidv7().safeParse(request.params.id);
+        if (!id.success) return problem(400, "Device ID must be a UUIDv7.");
 
         if (!(await revoke(id.data))) return problem(404, `Device ${id.data} does not exist.`);
         if (id.data === auth.currentDeviceId(request)) return loggedOut();

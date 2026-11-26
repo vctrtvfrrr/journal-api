@@ -37,7 +37,7 @@ const noteDate = z.string().transform((text, context) => {
 
 const newNoteSchema = z
   .object({
-    notebook_id: z.uuid(),
+    notebook_id: z.uuidv7(),
     content: z.string().overwrite(trimWhitespace).min(1).max(10_000),
     date: noteDate,
   })
@@ -84,9 +84,9 @@ export function noteRoutes(db: BunSQLDatabase) {
     "/notes": {
       async GET(request: Request) {
         const params = new URL(request.url).searchParams;
-        const notebookId = z.uuid().safeParse(params.get("notebook"));
+        const notebookId = z.uuidv7().safeParse(params.get("notebook"));
         if (!notebookId.success) {
-          return problem(400, "The notebook query parameter must be a notebook UUID.");
+          return problem(400, "The notebook query parameter must be a Notebook UUIDv7.");
         }
         if (!(await isActiveNotebook(db, notebookId.data))) {
           return notebookNotFound(notebookId.data);
@@ -224,7 +224,7 @@ interface Cursor extends StoredDate {
 // The exact creation instant keeps microseconds, which a JavaScript Date would drop.
 const EXACT_UTC_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.\d{6}Z$/;
 
-const cursorSchema = z.tuple([z.string(), z.string(), z.uuid()]);
+const cursorSchema = z.tuple([z.string(), z.string(), z.uuidv7()]);
 
 function encodeCursor(note: StoredNote & { exact_created_at: string }) {
   const values = [formatPartialDate(note), note.exact_created_at, note.id];
@@ -266,8 +266,8 @@ type NoteRequest = Bun.BunRequest<"/notes/:id">;
 
 function withNoteId(handle: (id: string, request: NoteRequest) => Promise<Response>) {
   return (request: NoteRequest) => {
-    const id = z.uuid().safeParse(request.params.id);
-    if (!id.success) return problem(400, "Note ID must be a UUID.");
+    const id = z.uuidv7().safeParse(request.params.id);
+    if (!id.success) return problem(400, "Note ID must be a UUIDv7.");
     return handle(id.data, request);
   };
 }

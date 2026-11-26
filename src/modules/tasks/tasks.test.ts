@@ -24,11 +24,11 @@ describe("GET /tasks", () => {
 
   test("lists active tasks by priority, creation date, and ID", async () => {
     await withServer(async ({ api, sql }) => {
-      const first = "00000000-0000-4000-8000-000000000001";
-      const second = "00000000-0000-4000-8000-000000000002";
-      const older = "00000000-0000-4000-8000-000000000003";
-      const normal = "00000000-0000-4000-8000-000000000004";
-      const deleted = "00000000-0000-4000-8000-000000000005";
+      const first = "00000000-0000-7000-8000-000000000001";
+      const second = "00000000-0000-7000-8000-000000000002";
+      const older = "00000000-0000-7000-8000-000000000003";
+      const normal = "00000000-0000-7000-8000-000000000004";
+      const deleted = "00000000-0000-7000-8000-000000000005";
 
       await sql`
       INSERT INTO tasks (id, title, description, status, priority, created_at, updated_at, deleted_at)
@@ -63,7 +63,7 @@ describe("GET /tasks", () => {
 describe("GET /tasks/:id", () => {
   test("returns the task", async () => {
     await withServer(async ({ api, sql }) => {
-      const id = "00000000-0000-4000-8000-000000000001";
+      const id = "00000000-0000-7000-8000-000000000001";
       await sql`
         INSERT INTO tasks (id, title, description, status, priority, created_at, updated_at)
         VALUES (${id}, 'Write report', 'Q3 numbers', 'doing', 2, '2026-01-02T14:00:00Z', '2026-01-03T09:30:00Z')
@@ -86,7 +86,7 @@ describe("GET /tasks/:id", () => {
 
   test("returns 404 problem details when the task does not exist", async () => {
     await withServer(async ({ api }) => {
-      const id = "00000000-0000-4000-8000-000000000009";
+      const id = "00000000-0000-7000-8000-000000000009";
 
       const { error, response } = await api.GET("/tasks/{id}", { params: { path: { id } } });
 
@@ -103,7 +103,7 @@ describe("GET /tasks/:id", () => {
 
   test("returns 404 when the task was deleted", async () => {
     await withServer(async ({ api, sql }) => {
-      const id = "00000000-0000-4000-8000-000000000001";
+      const id = "00000000-0000-7000-8000-000000000001";
       await sql`INSERT INTO tasks (id, title, deleted_at) VALUES (${id}, 'Gone', now())`;
 
       const { response } = await api.GET("/tasks/{id}", { params: { path: { id } } });
@@ -120,7 +120,7 @@ describe("GET /tasks/:id", () => {
       expect(response.headers.get("content-type")).toBe("application/problem+json");
       expect(error).toMatchObject({
         status: 400,
-        detail: "Task ID must be a UUID.",
+        detail: "Task ID must be a UUIDv7.",
       });
     });
   });
@@ -237,7 +237,7 @@ describe("POST /tasks", () => {
     ["an empty priority", { title: "Ok", priority: "" }, "#/priority"],
     ["a fractional priority", { title: "Ok", priority: 2.5 }, "#/priority"],
     ["an unknown field", { title: "Ok", color: "red" }, "#/color"],
-    ["a client ID", { title: "Ok", id: "00000000-0000-4000-8000-000000000001" }, "#/id"],
+    ["a client ID", { title: "Ok", id: "00000000-0000-7000-8000-000000000001" }, "#/id"],
     ["a read-only timestamp", { title: "Ok", created_at: "2026-01-01T00:00:00Z" }, "#/created_at"],
   ])("rejects %s", async (_, body, pointer) => {
     await withServer(async ({ api }) => {
@@ -306,7 +306,7 @@ describe("POST /tasks", () => {
 describe("PUT /tasks/:id", () => {
   test("creates the task under the client ID and returns its location", async () => {
     await withServer(async ({ api }) => {
-      const id = "00000000-0000-4000-8000-000000000001";
+      const id = "00000000-0000-7000-8000-000000000001";
 
       const { data: task, response } = await api.PUT("/tasks/{id}", {
         params: { path: { id } },
@@ -330,7 +330,7 @@ describe("PUT /tasks/:id", () => {
 
   test("replaces an existing task, resetting omitted fields and keeping created_at", async () => {
     await withServer(async ({ api, sql }) => {
-      const id = "00000000-0000-4000-8000-000000000001";
+      const id = "00000000-0000-7000-8000-000000000001";
       await sql`
         INSERT INTO tasks (id, title, description, status, priority, created_at, updated_at)
         VALUES (${id}, 'Old', 'Old details', 'done', 1, '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z')
@@ -357,7 +357,7 @@ describe("PUT /tasks/:id", () => {
 
   test("returns 409 when the ID belongs to a deleted task", async () => {
     await withServer(async ({ api, sql }) => {
-      const id = "00000000-0000-4000-8000-000000000001";
+      const id = "00000000-0000-7000-8000-000000000001";
       await sql`INSERT INTO tasks (id, title, deleted_at) VALUES (${id}, 'Gone', now())`;
 
       const { error, response } = await api.PUT("/tasks/{id}", {
@@ -377,7 +377,7 @@ describe("PUT /tasks/:id", () => {
   test("requires a title, even when it is sent as null", async () => {
     await withServer(async ({ api }) => {
       const { error, response } = await api.PUT("/tasks/{id}", {
-        params: { path: { id: "00000000-0000-4000-8000-000000000001" } },
+        params: { path: { id: "00000000-0000-7000-8000-000000000001" } },
         body: { title: null } as never,
       });
 
@@ -388,7 +388,7 @@ describe("PUT /tasks/:id", () => {
 
   test("rejects an ID in the body", async () => {
     await withServer(async ({ api }) => {
-      const id = "00000000-0000-4000-8000-000000000001";
+      const id = "00000000-0000-7000-8000-000000000001";
 
       const { response } = await api.PUT("/tasks/{id}", {
         params: { path: { id } },
@@ -399,20 +399,24 @@ describe("PUT /tasks/:id", () => {
     });
   });
 
-  test("returns 400 when the ID is not a UUID", async () => {
+  test.each([
+    ["not a UUID", "abc"],
+    ["a UUIDv4", "00000000-0000-4000-8000-000000000001"],
+  ])("returns 400 when the ID is %s", async (_, id) => {
     await withServer(async ({ api }) => {
-      const { response } = await api.PUT("/tasks/{id}", {
-        params: { path: { id: "abc" } },
+      const { error, response } = await api.PUT("/tasks/{id}", {
+        params: { path: { id } },
         body: { title: "Water plants" },
       });
 
       expect(response.status).toBe(400);
+      expect(error).toMatchObject({ detail: "Task ID must be a UUIDv7." });
     });
   });
 });
 
 describe("PATCH /tasks/:id", () => {
-  const id = "00000000-0000-4000-8000-000000000001";
+  const id = "00000000-0000-7000-8000-000000000001";
   const byId = { params: { path: { id } } };
 
   async function insertTask(sql: SQL) {
@@ -487,7 +491,7 @@ describe("PATCH /tasks/:id", () => {
 
   test("returns 404 when the task does not exist or was deleted", async () => {
     await withServer(async ({ api, sql }) => {
-      const deleted = "00000000-0000-4000-8000-000000000002";
+      const deleted = "00000000-0000-7000-8000-000000000002";
       await sql`INSERT INTO tasks (id, title, deleted_at) VALUES (${deleted}, 'Gone', now())`;
 
       for (const missing of [id, deleted]) {
@@ -529,7 +533,7 @@ describe("PATCH /tasks/:id", () => {
 });
 
 describe("DELETE /tasks/:id", () => {
-  const id = "00000000-0000-4000-8000-000000000001";
+  const id = "00000000-0000-7000-8000-000000000001";
   const byId = { params: { path: { id } } };
 
   test("deletes the task, which then disappears from every endpoint", async () => {
@@ -577,7 +581,7 @@ describe("routing and failures", () => {
 
   test.each([
     ["DELETE", "/tasks", "GET, POST"],
-    ["POST", "/tasks/00000000-0000-4000-8000-000000000001", "GET, PUT, PATCH, DELETE"],
+    ["POST", "/tasks/00000000-0000-7000-8000-000000000001", "GET, PUT, PATCH, DELETE"],
   ])("returns 405 with the allowed methods for %s %s", async (method, path, allow) => {
     await withServer(async ({ login, url }) => {
       const response = await fetch(url(path), { method, headers: await authorized(login) });

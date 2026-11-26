@@ -135,8 +135,8 @@ type NotebookRequest = Bun.BunRequest<"/notebooks/:id">;
 
 function withNotebookId(handle: (id: string, request: NotebookRequest) => Promise<Response>) {
   return (request: NotebookRequest) => {
-    const id = z.uuid().safeParse(request.params.id);
-    if (!id.success) return problem(400, "Notebook ID must be a UUID.");
+    const id = z.uuidv7().safeParse(request.params.id);
+    if (!id.success) return problem(400, "Notebook ID must be a UUIDv7.");
     return handle(id.data, request);
   };
 }

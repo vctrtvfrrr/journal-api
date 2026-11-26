@@ -351,7 +351,7 @@ describe("DELETE /devices/:id", () => {
   test("returns 404 for an unknown device", async () => {
     await withServer(async ({ api }) => {
       const { response } = await api.DELETE("/devices/{id}", {
-        params: { path: { id: "00000000-0000-4000-8000-000000000001" } },
+        params: { path: { id: "00000000-0000-7000-8000-000000000001" } },
       });
 
       expect(response.status).toBe(404);

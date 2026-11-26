@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { type TestServer, contractVersion, errorPointers, withServer } from "../../../test/api";
 import { expectContractResponse } from "../../../test/contract";
 
-const id = "00000000-0000-4000-8000-000000000001";
-const notebookId = "00000000-0000-4000-8000-0000000000d1";
-const otherNotebookId = "00000000-0000-4000-8000-0000000000d2";
+const id = "00000000-0000-7000-8000-000000000001";
+const notebookId = "00000000-0000-7000-8000-0000000000d1";
+const otherNotebookId = "00000000-0000-7000-8000-0000000000d2";
 const timeline = { params: { query: { notebook: notebookId } } };
 const byId = { params: { path: { id } } };
 
@@ -40,7 +40,7 @@ function insertNote(
 }
 
 function noteId(index: number) {
-  return `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+  return `00000000-0000-7000-8000-${String(index).padStart(12, "0")}`;
 }
 
 function localNow() {
@@ -178,12 +178,12 @@ describe("GET /notes", () => {
   });
 
   test.each([
-    ["missing", {}, 400, "The notebook query parameter must be a notebook UUID."],
+    ["missing", {}, 400, "The notebook query parameter must be a Notebook UUIDv7."],
     [
       "not a UUID",
       { notebook: "diario" },
       400,
-      "The notebook query parameter must be a notebook UUID.",
+      "The notebook query parameter must be a Notebook UUIDv7.",
     ],
     ["an unknown notebook", { notebook: id }, 404, `Notebook ${id} does not exist.`],
   ])("rejects a notebook filter that is %s", async (_, query, status, detail) => {
@@ -278,7 +278,7 @@ describe("GET /notes/:id", () => {
       const { error, response } = await api.GET("/notes/{id}", { params: { path: { id: "abc" } } });
 
       expect(response.status).toBe(400);
-      expect(error).toMatchObject({ detail: "Note ID must be a UUID." });
+      expect(error).toMatchObject({ detail: "Note ID must be a UUIDv7." });
     });
   });
 });

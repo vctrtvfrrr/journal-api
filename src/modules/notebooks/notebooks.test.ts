@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { errorPointers, withServer } from "../../../test/api";
 
-const id = "00000000-0000-4000-8000-000000000001";
+const id = "00000000-0000-7000-8000-000000000001";
 
 describe("POST /notebooks", () => {
   test("creates a notebook with a server-generated UUIDv7 and returns its location", async () => {
@@ -69,9 +69,9 @@ describe("GET /notebooks", () => {
     await withServer(async ({ api, sql }) => {
       await sql`
         INSERT INTO notebooks (id, name, created_at, deleted_at) VALUES
-          ('00000000-0000-4000-8000-000000000001', 'Plantas', '2026-01-02T10:00:00Z', NULL),
-          ('00000000-0000-4000-8000-000000000002', 'Diário', '2026-01-01T10:00:00Z', NULL),
-          ('00000000-0000-4000-8000-000000000003', 'Velho', '2026-01-03T10:00:00Z', now())
+          ('00000000-0000-7000-8000-000000000001', 'Plantas', '2026-01-02T10:00:00Z', NULL),
+          ('00000000-0000-7000-8000-000000000002', 'Diário', '2026-01-01T10:00:00Z', NULL),
+          ('00000000-0000-7000-8000-000000000003', 'Velho', '2026-01-03T10:00:00Z', now())
       `;
 
       const { data, response } = await api.GET("/notebooks");
@@ -85,7 +85,7 @@ describe("GET /notebooks", () => {
 describe("GET /notebooks/:id", () => {
   test("returns 404 when the notebook does not exist or was archived", async () => {
     await withServer(async ({ api, sql }) => {
-      const archived = "00000000-0000-4000-8000-000000000002";
+      const archived = "00000000-0000-7000-8000-000000000002";
       await sql`INSERT INTO notebooks (id, name, deleted_at) VALUES (${archived}, 'Velho', now())`;
 
       for (const missing of [id, archived]) {
@@ -105,7 +105,7 @@ describe("GET /notebooks/:id", () => {
       });
 
       expect(response.status).toBe(400);
-      expect(error).toMatchObject({ detail: "Notebook ID must be a UUID." });
+      expect(error).toMatchObject({ detail: "Notebook ID must be a UUIDv7." });
     });
   });
 });

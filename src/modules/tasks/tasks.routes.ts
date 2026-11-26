@@ -116,8 +116,8 @@ type TaskRequest = Bun.BunRequest<"/tasks/:id">;
 
 function withTaskId(handle: (id: string, request: TaskRequest) => Promise<Response>) {
   return (request: TaskRequest) => {
-    const id = z.uuid().safeParse(request.params.id);
-    if (!id.success) return problem(400, "Task ID must be a UUID.");
+    const id = z.uuidv7().safeParse(request.params.id);
+    if (!id.success) return problem(400, "Task ID must be a UUIDv7.");
     return handle(id.data, request);
   };
 }

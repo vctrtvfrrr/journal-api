@@ -9,7 +9,7 @@ import { originPolicy } from "./origin";
 const UNSUPPORTED = "tag:journal,2026:contract-version-unsupported";
 
 function concrete(path: string) {
-  return path.replaceAll(/\{[^}]+\}/g, crypto.randomUUID());
+  return path.replaceAll(/\{[^}]+\}/g, Bun.randomUUIDv7());
 }
 
 describe("contract", () => {
