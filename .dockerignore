@@ -1,0 +1,9 @@
+*
+!package.json
+!bun.lock
+!tsconfig.json
+!spec/openapi.yaml
+!drizzle
+!src
+src/**/*.test.ts
+src/http/contract.gen.ts

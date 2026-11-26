@@ -88,6 +88,16 @@ Start the local PostgreSQL service and set `DATABASE_URL` as shown above. Then r
 
 Before the tests start, the preload script recreates the `journal_test` database on the same server, applies the migrations and sets `MASTER_PASSWORD_HASH` to a cheap hash of a test password. Each test logs a device in and rolls back its transaction.
 
+## Health
+
+`GET /health` needs neither a token nor `Contract-Version`. It returns 200 with `{"status":"ok"}` when the database answers, and 503 when it does not. The container healthcheck calls it.
+
+## Deploy
+
+Production runs at `https://journal.victor.etc.br/api` as the `journal-api` Application Stack on the CodeLab VPS, deployed with [`deploy-stack`](https://git.codelab.tec.br/codelab/deploy-stack). Traefik routes the `/api/` prefix of the host to the API and strips it, so the web client on the same host calls the API same-origin and `TRUSTED_ORIGINS` stays empty. The API uses the shared PostgreSQL database `journal`.
+
+Every release that CI publishes also builds the image `git.codelab.tec.br/vctrtvfrrr/journal-api:vX.Y.Z`, pushes it, and deploys [`compose.yml`](compose.yml) with that tag. The repository secrets `DATABASE_URL` and `MASTER_PASSWORD` (the hash, with each `$` written as `$$`) become the stack's `.env`, and the user secret `REGISTRY_TOKEN` logs in to the registry. To roll back, re-run the `deploy` job of an earlier release.
+
 ## Releases
 
 Every push to `master` that passes CI can publish a tag `vX.Y.Z` and a Gitea Release. The version comes from the Conventional Commits since the last tag: a breaking change (`!` or a `BREAKING CHANGE:` footer) bumps the minor in 0.x and the major from 1.0.0 on, `feat` bumps the minor, and `fix` and `perf` bump the patch. Other types publish nothing, and commits that do not follow Conventional Commits are ignored with a warning. A `Release-As: X.Y.Z` footer sets the version explicitly; it is the only way to reach 1.0.0. The API version is independent of the contract version, which the release notes state.

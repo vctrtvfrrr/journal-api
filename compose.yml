@@ -1,0 +1,36 @@
+services:
+  journal-api:
+    image: git.codelab.tec.br/vctrtvfrrr/journal-api:${IMAGE_TAG:-latest}
+    pull_policy: always
+    container_name: journal-api
+    restart: unless-stopped
+    env_file: [.env]
+    networks: [web, postgres]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const r = await fetch('http://127.0.0.1:3000/health'); process.exit(r.ok ? 0 : 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.journal-api.loadbalancer.server.port=3000
+      - traefik.http.routers.journal-api.rule=Host(`journal.victor.etc.br`) && PathPrefix(`/api/`)
+      - traefik.http.routers.journal-api.entrypoints=websecure
+      - traefik.http.routers.journal-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.journal-api.tls.domains[0].main=victor.etc.br
+      - traefik.http.routers.journal-api.tls.domains[0].sans=*.victor.etc.br
+      - traefik.http.routers.journal-api.middlewares=cf-only@file,security-headers@file,journal-api-strip-prefix
+      - traefik.http.middlewares.journal-api-strip-prefix.stripprefix.prefixes=/api
+
+networks:
+  web:
+    external: true
+  postgres:
+    external: true
