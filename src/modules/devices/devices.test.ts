@@ -459,6 +459,31 @@ describe("login rate limit", () => {
     });
   });
 
+  test("counts failures per CF-Connecting-IP when Cloudflare sends it", async () => {
+    await withServer(async ({ clientFor }) => {
+      const anonymous = clientFor();
+      const edge = "198.51.100.1";
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await anonymous.POST("/devices", {
+          body: { password: "wrong", name: "x" },
+          headers: { ...from(edge), "cf-connecting-ip": "192.0.2.10" },
+        });
+      }
+
+      const { response: other } = await anonymous.POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "x" },
+        headers: { ...from(edge), "cf-connecting-ip": "192.0.2.20" },
+      });
+      const { response: blocked } = await anonymous.POST("/devices", {
+        body: { password: TEST_PASSWORD, name: "x" },
+        headers: { ...from(edge), "cf-connecting-ip": "192.0.2.10" },
+      });
+
+      expect(other.status).toBe(201);
+      expect(blocked.status).toBe(429);
+    });
+  });
+
   test("counts concurrent wrong passwords before checking them", async () => {
     await withServer(async ({ clientFor }) => {
       const anonymous = clientFor();

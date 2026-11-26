@@ -38,8 +38,10 @@ export function loginLimiter() {
   };
 }
 
-// Traefik appends the address it received the connection from, so only the last entry is trustworthy.
+// CF-Connecting-IP is trustworthy only because Traefik admits Cloudflare alone (cf-only).
+// Traefik appends the address it received the connection from, so only the last X-Forwarded-For entry is.
 export function clientAddress(request: Request, server: Bun.Server<undefined>) {
+  const cloudflare = request.headers.get("cf-connecting-ip")?.trim();
   const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  return forwarded || server.requestIP(request)?.address || "unknown";
+  return cloudflare || forwarded || server.requestIP(request)?.address || "unknown";
 }
