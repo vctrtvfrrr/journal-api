@@ -103,7 +103,7 @@ describe("Contract-Version request header", () => {
         headers: { origin: "https://journal.example", "access-control-request-method": "GET" },
       });
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(204);
       expect(response.headers.get("contract-version")).toBe(CONTRACT_VERSION);
     });
   });

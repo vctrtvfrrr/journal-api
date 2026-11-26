@@ -11,3 +11,15 @@ export function masterPasswordHash() {
   }
   return hash;
 }
+
+export function trustedOrigins() {
+  const entries = (Bun.env.TRUSTED_ORIGINS ?? "").split(",").map((entry) => entry.trim());
+  return entries.filter(Boolean).map((entry) => {
+    if (!URL.canParse(entry) || new URL(entry).origin !== entry) {
+      throw new Error(
+        `TRUSTED_ORIGINS has "${entry}", which is not an origin such as https://journal.example.com.`,
+      );
+    }
+    return entry;
+  });
+}

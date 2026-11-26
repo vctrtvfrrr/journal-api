@@ -23,8 +23,8 @@ export function serve(
 
   return Bun.serve({
     ...options,
-    routes: mapHandlers(routes, versioned),
-    fetch: versioned(
+    routes: mapHandlers(routes, (handle) => withHttpPolicies(handle, origins)),
+    fetch: withHttpPolicies(
       auth.guard((request) => {
         const allowed = allowedMethods(routes, new URL(request.url).pathname);
         if (!allowed) return problem(404, "The requested resource does not exist.");
@@ -33,11 +33,9 @@ export function serve(
         response.headers.set("allow", allowed.join(", "));
         return response;
       }),
+      origins,
     ),
-    error(error) {
-      console.error(error);
-      return withContractVersion(problem(500, "An unexpected error occurred."));
-    },
+    error: (error) => withContractVersion(internalError(error)),
   });
 }
 
@@ -53,7 +51,25 @@ export function appRoutes(
   };
 }
 
-function versioned(handle: Handler): Handler {
-  return async (request, server) =>
-    withContractVersion(checkContractVersion(request) ?? (await handle(request, server)));
+function withHttpPolicies(handle: Handler, origins: OriginPolicy): Handler {
+  return async (request, server) => {
+    const response =
+      checkContractVersion(request) ??
+      origins.preflight(request) ??
+      (await handleSafely(handle, request, server));
+    return withContractVersion(origins.withCors(request, response));
+  };
+}
+
+async function handleSafely(...[handle, request, server]: [Handler, ...Parameters<Handler>]) {
+  try {
+    return await handle(request, server);
+  } catch (error) {
+    return internalError(error);
+  }
+}
+
+function internalError(error: unknown) {
+  console.error(error);
+  return problem(500, "An unexpected error occurred.");
 }

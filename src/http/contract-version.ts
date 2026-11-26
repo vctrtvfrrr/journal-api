@@ -1,4 +1,5 @@
 import contract from "../../spec/openapi.yaml";
+import { isCorsPreflight } from "./origin";
 import { problem } from "./problem";
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -41,14 +42,6 @@ function unsupported(detail: string) {
     type: "tag:journal,2026:contract-version-unsupported",
     minimum_version: MINIMUM_CONTRACT_VERSION,
   });
-}
-
-function isCorsPreflight(request: Request) {
-  return (
-    request.method === "OPTIONS" &&
-    request.headers.has("origin") &&
-    request.headers.has("access-control-request-method")
-  );
 }
 
 function parseVersion(version: string) {

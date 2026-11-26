@@ -25,15 +25,23 @@ Get the task list with `curl -H "authorization: Bearer <token>" http://localhost
 
 ## Authentication
 
-Every endpoint except `POST /devices` requires `Authorization: Bearer <token>`. A missing, unknown or revoked token returns 401 with a `WWW-Authenticate` header, also on unknown paths.
+Every endpoint except `POST /devices` requires the token of a device. Native clients send it as `Authorization: Bearer <token>`. Browser clients log in with `"token_delivery": "cookie"` and get the token in the `__Host-journal_token` cookie (`HttpOnly; Secure; SameSite=Strict`), which the browser then sends. A request with an `Authorization` header is authenticated by that header, and the cookie is ignored. A missing, unknown or revoked token returns 401 with a `WWW-Authenticate` header, also on unknown paths.
 
-| Method   | Path           | Result                                                                                                       |
-| -------- | -------------- | ------------------------------------------------------------------------------------------------------------ |
-| `POST`   | `/devices`     | Logs a device in with `password` and `name`. Returns 201, `Location` and the token, which appears only here. |
-| `GET`    | `/devices`     | Lists the logged-in devices in login order. `current` marks the calling device.                              |
-| `DELETE` | `/devices/:id` | Revokes the device. Its token stops working at once. Returns 204.                                            |
+| Method   | Path               | Result                                                                                                                                         |
+| -------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`   | `/devices`         | Logs a device in with `password`, `name` and optional `token_delivery` (`body` or `cookie`). Returns 201, `Location` and the token, only here. |
+| `GET`    | `/devices`         | Lists the logged-in devices in login order. `current` marks the calling device.                                                                |
+| `GET`    | `/devices/current` | Returns the calling device. With the cookie, sets it again with a full `Max-Age`.                                                              |
+| `DELETE` | `/devices/current` | Logs the calling device out and expires the cookie. Returns 204.                                                                               |
+| `DELETE` | `/devices/:id`     | Revokes the device. Its token stops working at once. Returns 204, and expires the cookie when it is the calling device.                        |
 
 The `name` is 1 to 50 characters after trimming, and duplicates are allowed. Tokens do not expire. The server stores only their SHA-256 hash, and `last_used_at` has a resolution of one minute. After 5 wrong passwords in 15 minutes, the client IP gets 429 with `Retry-After`, even with the right password. The client IP is the last `X-Forwarded-For` entry, which the reverse proxy (Traefik) sets. Publish the API port only to Traefik: a client that reaches the API directly can forge that header and bypass the limit. The limit lives in memory, so it assumes a single API instance and resets on restart. Changing the master password does not revoke the devices.
+
+### Browser clients
+
+A `POST`, `PUT`, `PATCH` or `DELETE` authenticated by the cookie, and a login with `"token_delivery": "cookie"`, must come from a trusted origin: `Sec-Fetch-Site` must be `same-origin`, or `same-site` with an `Origin` in `TRUSTED_ORIGINS`. Anything else gets 403. Bearer requests skip this check. `TRUSTED_ORIGINS` is a comma-separated list of exact origins, such as `https://journal.example.com,https://app.example.com`. The same list decides which origins get CORS responses with credentials. Without it, only same-origin browser clients work. The server refuses to start when an entry is not an origin: no path, no trailing slash.
+
+The cookie needs HTTPS and a web client on the same registrable domain as the API: the same host or a sibling subdomain. The reverse proxy must terminate TLS and pass the `Origin` and `Sec-Fetch-Site` headers through unchanged.
 
 ## Endpoints
 
