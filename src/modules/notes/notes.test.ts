@@ -673,7 +673,6 @@ describe("POST /notes", () => {
   });
 
   test.each([
-    ["an unknown notebook", { notebook_id: id }],
     ["a notebook ID that is not a UUID", { notebook_id: "diario" }],
     ["a missing notebook", { notebook_id: undefined }],
   ])("rejects %s", async (_, notebook) => {
@@ -687,7 +686,26 @@ describe("POST /notes", () => {
     });
   });
 
-  test("rejects an archived notebook", async () => {
+  test("returns 422 for an unknown notebook", async () => {
+    await withNotebook(async ({ api }) => {
+      const { error, response } = await api.POST("/notes", {
+        body: { notebook_id: id, content: "Ok", date: "2025" },
+      });
+
+      expect(response.status).toBe(422);
+      expect(error).toEqual({
+        type: "about:blank",
+        title: "Unprocessable Content",
+        status: 422,
+        detail: "The Notebook cannot be used.",
+        errors: [
+          { pointer: "#/notebook_id", detail: `Notebook ${id} does not exist or was archived.` },
+        ],
+      });
+    });
+  });
+
+  test("returns 422 for an archived notebook", async () => {
     await withNotebook(async ({ api, sql }) => {
       await sql`UPDATE notebooks SET deleted_at = now() WHERE id = ${otherNotebookId}`;
 
@@ -695,10 +713,19 @@ describe("POST /notes", () => {
         body: { notebook_id: otherNotebookId, content: "Ok", date: "2025" },
       });
 
-      expect(response.status).toBe(400);
-      expect(error).toMatchObject({
-        errors: [{ pointer: "#/notebook_id", detail: "Must be an active notebook." }],
+      expect(response.status).toBe(422);
+      expect(errorPointers(error)).toEqual(["#/notebook_id"]);
+    });
+  });
+
+  test("checks every field before the notebook", async () => {
+    await withNotebook(async ({ api }) => {
+      const { error, response } = await api.POST("/notes", {
+        body: { notebook_id: id, content: "Ok", date: "2999" },
       });
+
+      expect(response.status).toBe(400);
+      expect(errorPointers(error)).toEqual(["#/date"]);
     });
   });
 
@@ -777,8 +804,21 @@ describe("PUT /notes/:id", () => {
         body: { notebook_id: notebookId, content: "Edited", date: "2025" },
       });
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       expect(errorPointers(error)).toEqual(["#/notebook_id"]);
+    });
+  });
+
+  test("returns 409 for a deleted note before checking the notebook", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      await insertNote(sql, { id, date: "2025-07-18", precision: "day", deleted: true });
+
+      const { response } = await api.PUT("/notes/{id}", {
+        ...byId,
+        body: { notebook_id: noteId(99), content: "Back", date: "2025" },
+      });
+
+      expect(response.status).toBe(409);
     });
   });
 
@@ -862,8 +902,33 @@ describe("PATCH /notes/:id", () => {
         body: { notebook_id: noteId(99) },
       });
 
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       expect(errorPointers(error)).toEqual(["#/notebook_id"]);
+    });
+  });
+
+  test("returns 404 for a missing note before checking the notebook", async () => {
+    await withNotebook(async ({ api }) => {
+      const { response } = await api.PATCH("/notes/{id}", {
+        ...byId,
+        body: { notebook_id: noteId(99) },
+      });
+
+      expect(response.status).toBe(404);
+    });
+  });
+
+  test("rejects null in any field", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      await insertNote(sql, { id, date: "2025-07-18", precision: "day" });
+
+      const { error, response } = await api.PATCH("/notes/{id}", {
+        ...byId,
+        body: { notebook_id: null, content: null, date: null } as never,
+      });
+
+      expect(response.status).toBe(400);
+      expect(errorPointers(error).sort()).toEqual(["#/content", "#/date", "#/notebook_id"]);
     });
   });
 
@@ -873,7 +938,7 @@ describe("PATCH /notes/:id", () => {
 
       const { data, response } = await api.PATCH("/notes/{id}", {
         ...byId,
-        body: { content: null },
+        body: {},
       });
 
       expect(response.status).toBe(200);

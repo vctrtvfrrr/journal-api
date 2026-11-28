@@ -54,7 +54,7 @@ The cookie needs HTTPS and a web client on the same registrable domain as the AP
 | `PATCH`  | `/tasks/:id` | Changes only the fields in the body.                                                                       |
 | `DELETE` | `/tasks/:id` | Soft-deletes the task. Returns 204.                                                                        |
 
-Request bodies must use `Content-Type: application/json`. The writable task fields are `title`, `description`, `status` (`todo`, `doing`, `done`), and `priority` (1 to 5). A `null` field is ignored. An empty `description` clears it. Errors use RFC 9457 problem details (`application/problem+json`).
+Request bodies must use `Content-Type: application/json`. The writable task fields are `title`, `description`, `status` (`todo`, `doing`, `done`), and `priority` (1 to 5). `null` means "no value": it clears `description` and is rejected with 400 in any other field. An empty `description` also clears it. An unknown or archived `notebook_id` returns 422. Errors use RFC 9457 problem details (`application/problem+json`).
 
 | Method   | Path             | Result                                                                         |
 | -------- | ---------------- | ------------------------------------------------------------------------------ |

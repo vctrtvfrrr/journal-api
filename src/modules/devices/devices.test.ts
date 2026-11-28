@@ -176,6 +176,11 @@ describe("POST /devices rejections", () => {
     ["a missing name", { password: TEST_PASSWORD }, ["#/name"]],
     ["a name over 50 characters", { password: TEST_PASSWORD, name: "a".repeat(51) }, ["#/name"]],
     ["a missing password", { name: "Notebook" }, ["#/password"]],
+    [
+      "a null token delivery",
+      { password: TEST_PASSWORD, name: "Notebook", token_delivery: null },
+      ["#/token_delivery"],
+    ],
   ])("returns 400 for %s", async (_, body, pointers) => {
     await withServer(async ({ clientFor }) => {
       const { error, response } = await clientFor().POST("/devices", { body: body as never });

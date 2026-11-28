@@ -17,29 +17,33 @@ export async function readBody<T extends z.ZodObject>(
     return problem(400, "The request body must be valid JSON.");
   }
 
-  const result = schema.safeParse(withoutNullFields(body, Object.keys(schema.shape)));
+  const result = schema.safeParse(body);
   if (result.success) return result.data;
 
   return problem(400, "The request body is invalid.", {
-    errors: result.error.issues.flatMap(toFieldErrors),
+    errors: result.error.issues.flatMap((issue) => toFieldErrors(issue, body)),
   });
 }
 
-function withoutNullFields(body: unknown, fields: string[]) {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return body;
-  return Object.fromEntries(
-    Object.entries(body).filter(([key, value]) => value !== null || !fields.includes(key)),
-  );
-}
-
-function toFieldErrors(issue: z.core.$ZodIssue): FieldError[] {
+function toFieldErrors(issue: z.core.$ZodIssue, body: unknown): FieldError[] {
   if (issue.code === "unrecognized_keys") {
     return issue.keys.map((key) => ({
       pointer: `#/${key}`,
       detail: "Unknown or read-only field.",
     }));
   }
-  return [{ pointer: `#/${issue.path.join("/")}`, detail: issue.message }];
+  const pointer = `#/${issue.path.join("/")}`;
+  if (valueAt(body, issue.path) === null) {
+    return [{ pointer, detail: "Must not be null." }];
+  }
+  return [{ pointer, detail: issue.message }];
+}
+
+function valueAt(body: unknown, path: PropertyKey[]) {
+  return path.reduce<unknown>(
+    (value, key) => (value as Record<PropertyKey, unknown> | null | undefined)?.[key],
+    body,
+  );
 }
 
 function isJson(request: Request) {

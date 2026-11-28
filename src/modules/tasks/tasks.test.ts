@@ -45,6 +45,7 @@ describe("GET /tasks", () => {
       expect(data).toEqual([
         {
           id: first,
+          parent_id: null,
           title: "First",
           description: "Details",
           status: "doing",
@@ -74,6 +75,7 @@ describe("GET /tasks/:id", () => {
       expect(response.status).toBe(200);
       expect(data).toEqual({
         id,
+        parent_id: null,
         title: "Write report",
         description: "Q3 numbers",
         status: "doing",
@@ -143,6 +145,7 @@ describe("POST /tasks", () => {
         id: expect.stringMatching(
           /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
         ),
+        parent_id: null,
         title: "Buy milk",
         description: "2 liters",
         status: "doing",
@@ -172,24 +175,31 @@ describe("POST /tasks", () => {
     });
   });
 
-  test("treats null fields as absent and applies defaults", async () => {
+  test("stores a null description as no description", async () => {
     await withServer(async ({ api }) => {
       const { data, response } = await api.POST("/tasks", {
-        body: {
-          title: "Call mom",
-          description: null,
-          status: null,
-          priority: null,
-        },
+        body: { title: "Call mom", description: null },
       });
 
       expect(response.status).toBe(201);
-      expect(data).toMatchObject({
-        title: "Call mom",
-        description: null,
-        status: "todo",
-        priority: 3,
+      expect(data).toMatchObject({ title: "Call mom", description: null, status: "todo" });
+    });
+  });
+
+  test("rejects null in a field that cannot be empty", async () => {
+    await withServer(async ({ api }) => {
+      const { error, response } = await api.POST("/tasks", {
+        body: { title: null, status: null, priority: null } as never,
       });
+
+      expect(response.status).toBe(400);
+      expect((error as { errors: unknown[] }).errors).toEqual(
+        expect.arrayContaining([
+          { pointer: "#/title", detail: "Must not be null." },
+          { pointer: "#/status", detail: "Must not be null." },
+          { pointer: "#/priority", detail: "Must not be null." },
+        ]),
+      );
     });
   });
 
@@ -448,37 +458,47 @@ describe("PATCH /tasks/:id", () => {
     });
   });
 
-  test("clears the description with an empty string and ignores null fields", async () => {
+  test.each([
+    ["an empty string", ""],
+    ["null", null],
+  ])("clears the description with %s", async (_, description) => {
     await withServer(async ({ api, sql }) => {
       await insertTask(sql);
 
       const { data, response } = await api.PATCH("/tasks/{id}", {
         ...byId,
-        body: { description: "", title: null, status: null, priority: null },
+        body: { description },
       });
 
       expect(response.status).toBe(200);
-      expect(data).toMatchObject({
-        title: "Draft",
-        description: null,
-        status: "todo",
-        priority: 2,
-      });
+      expect(data).toMatchObject({ title: "Draft", description: null, priority: 2 });
     });
   });
 
-  test.each([
-    ["an empty body", {}],
-    ["a body with only null fields", { title: null, description: null }],
-  ])("returns the task unchanged for %s", async (_, body) => {
+  test("rejects null in a field that cannot be empty", async () => {
     await withServer(async ({ api, sql }) => {
       await insertTask(sql);
 
-      const { data, response } = await api.PATCH("/tasks/{id}", { ...byId, body });
+      const { error, response } = await api.PATCH("/tasks/{id}", {
+        ...byId,
+        body: { title: null, status: null, priority: null } as never,
+      });
+
+      expect(response.status).toBe(400);
+      expect(errorPointers(error).sort()).toEqual(["#/priority", "#/status", "#/title"]);
+    });
+  });
+
+  test("returns the task unchanged for an empty body", async () => {
+    await withServer(async ({ api, sql }) => {
+      await insertTask(sql);
+
+      const { data, response } = await api.PATCH("/tasks/{id}", { ...byId, body: {} });
 
       expect(response.status).toBe(200);
       expect(data).toEqual({
         id,
+        parent_id: null,
         title: "Draft",
         description: "Details",
         status: "todo",

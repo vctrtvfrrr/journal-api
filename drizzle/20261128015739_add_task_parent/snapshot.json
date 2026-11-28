@@ -1,0 +1,132 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "23e8a601-544e-40d4-9ab8-1d89c554bd2b",
+  "prevIds": ["133f1b44-37ce-4ebb-a313-79342c609c5f"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "tasks", "parent_id"],
+      "writes": [
+        "s|col|public.tasks.parent_id",
+        "n|col|public.tasks.parent_id",
+        "e|col|public.tasks.parent_id"
+      ],
+      "reads": ["n|tbl|public.tasks", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "tasks", "tasks_parent_id_idx"],
+      "writes": [
+        "s|idx|public.tasks_parent_id_idx",
+        "n|idx|public.tasks_parent_id_idx",
+        "e|idx|public.tasks_parent_id_idx",
+        "n|rel|public.tasks_parent_id_idx"
+      ],
+      "reads": ["n|tbl|public.tasks", "n|sch|public", "n|col|public.tasks.parent_id"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "tasks"],
+      "writes": [
+        "s|fk|public.tasks.tasks_parent_id_tasks_id_fkey",
+        "n|fk|public.tasks.tasks_parent_id_tasks_id_fkey",
+        "e|fk|public.tasks.tasks_parent_id_tasks_id_fkey",
+        "n|con|public.tasks.tasks_parent_id_tasks_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.tasks",
+        "n|sch|public",
+        "n|tbl|public.tasks",
+        "n|sch|public",
+        "n|col|public.tasks.parent_id",
+        "n|col|public.tasks.id",
+        "e|uniqueness|public.tasks.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "tasks"],
+      "writes": [
+        "s|ck|public.tasks.tasks_not_own_parent",
+        "n|ck|public.tasks.tasks_not_own_parent",
+        "e|ck|public.tasks.tasks_not_own_parent",
+        "n|con|public.tasks.tasks_not_own_parent"
+      ],
+      "reads": [
+        "n|tbl|public.tasks",
+        "n|sch|public",
+        "n|col|public.tasks.parent_id",
+        "n|col|public.tasks.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "tasks_parent_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "tasks_parent_id_tasks_id_fkey",
+        "nameExplicit": false,
+        "columns": ["parent_id"],
+        "schemaTo": "public",
+        "tableTo": "tasks",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "tasks_not_own_parent",
+        "value": "\"parent_id\" <> \"id\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -31,6 +31,7 @@ describe("POST /notebooks", () => {
     ["a missing name", {}],
     ["a blank name", { name: " \u0085 " }],
     ["a name over 20 characters", { name: "a".repeat(21) }],
+    ["a null name", { name: null }],
   ])("rejects %s", async (_, body) => {
     await withServer(async ({ api }) => {
       const { error, response } = await api.POST("/notebooks", { body: body as never });
@@ -186,6 +187,20 @@ describe("PATCH /notebooks/:id", () => {
 
       expect(response.status).toBe(200);
       expect(data).toMatchObject({ id, name: "Estudos" });
+    });
+  });
+
+  test("rejects a null name", async () => {
+    await withServer(async ({ api, sql }) => {
+      await sql`INSERT INTO notebooks (id, name) VALUES (${id}, 'Faculdade')`;
+
+      const { error, response } = await api.PATCH("/notebooks/{id}", {
+        params: { path: { id } },
+        body: { name: null } as never,
+      });
+
+      expect(response.status).toBe(400);
+      expect(error).toMatchObject({ errors: [{ pointer: "#/name", detail: "Must not be null." }] });
     });
   });
 

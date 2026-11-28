@@ -50,9 +50,24 @@ export function noteRoutes(db: BunSQLDatabase) {
 
   async function rejectInactiveNotebook(notebookId: string | undefined) {
     if (notebookId === undefined || (await isActiveNotebook(db, notebookId))) return undefined;
-    return problem(400, "The request body is invalid.", {
-      errors: [{ pointer: "#/notebook_id", detail: "Must be an active notebook." }],
+    return problem(422, "The Notebook cannot be used.", {
+      errors: [
+        {
+          pointer: "#/notebook_id",
+          detail: `Notebook ${notebookId} does not exist or was archived.`,
+        },
+      ],
     });
+  }
+
+  async function noteStatus(id: string) {
+    const [note] = await db
+      .select({ deleted: sql<boolean>`${notes.deleted_at} is not null` })
+      .from(notes)
+      .where(eq(notes.id, id));
+
+    if (!note) return "missing";
+    return note.deleted ? "deleted" : "active";
   }
 
   return {
@@ -97,6 +112,7 @@ export function noteRoutes(db: BunSQLDatabase) {
       PUT: withNoteId(async (id, request) => {
         const input = await readBody(request, newNoteSchema);
         if (input instanceof Response) return input;
+        if ((await noteStatus(id)) === "deleted") return noteDeleted(id);
         const rejection = await rejectInactiveNotebook(input.notebook_id);
         if (rejection) return rejection;
 
@@ -111,7 +127,7 @@ export function noteRoutes(db: BunSQLDatabase) {
           })
           .returning({ ...storedNoteFields, inserted: sql<boolean>`xmax = 0` });
 
-        if (!row) return problem(409, `Note ${id} was deleted.`);
+        if (!row) return noteDeleted(id);
         const { inserted, ...note } = row;
         return inserted ? created(note) : json<Schema<"Note">>(toApi(note));
       }),
@@ -119,6 +135,7 @@ export function noteRoutes(db: BunSQLDatabase) {
         const changes = await readBody(request, noteChangesSchema);
         if (changes instanceof Response) return changes;
         if (Object.keys(changes).length === 0) return findNote(id);
+        if ((await noteStatus(id)) !== "active") return noteNotFound(id);
         const rejection = await rejectInactiveNotebook(changes.notebook_id);
         if (rejection) return rejection;
 
@@ -183,4 +200,8 @@ function created(note: StoredNote) {
 
 function noteNotFound(id: string) {
   return problem(404, `Note ${id} does not exist.`);
+}
+
+function noteDeleted(id: string) {
+  return problem(409, `Note ${id} was deleted.`);
 }
