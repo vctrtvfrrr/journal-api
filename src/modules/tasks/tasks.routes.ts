@@ -16,7 +16,8 @@ import {
 import { tasks } from "./tasks.table";
 import { formatPartialDate, parsePartialDate, type StoredDate } from "../../lib/partial-date";
 import { trimWhitespace } from "../../lib/text";
-import { projectId } from "../projects/projects.routes";
+import { isProjectNotDeleted, projectId, projectNotFound } from "../projects/projects.routes";
+import { parseTaskFilters, taskFilterCondition } from "./task-filters";
 import { INBOX_ID } from "../projects/projects.table";
 
 const { deleted_at: _, ...taskFields } = getColumns(tasks);
@@ -93,11 +94,17 @@ export function taskRoutes(db: BunSQLDatabase) {
 
   return {
     "/tasks": {
-      async GET() {
+      async GET(request: Request) {
+        const filters = parseTaskFilters(new URL(request.url).searchParams);
+        if (filters instanceof Response) return filters;
+        if (filters.projectId && !(await isProjectNotDeleted(db, filters.projectId))) {
+          return projectNotFound(filters.projectId);
+        }
+
         const rows = await db
           .select(taskFields)
           .from(tasks)
-          .where(isNull(tasks.deleted_at))
+          .where(and(isNull(tasks.deleted_at), taskFilterCondition(filters)))
           .orderBy(asc(tasks.priority), desc(tasks.created_at), asc(tasks.id));
 
         return json<Schema<"Task">[]>(rows.map(toApiTask));

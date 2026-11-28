@@ -3,17 +3,11 @@
   "version": "10",
   "dialect": "postgres",
   "id": "76bc8a99-fcf2-4cbb-9b38-f767a8c91ccc",
-  "prevIds": [
-    "4926c337-a337-4a59-aad0-3b0a3437b2c6"
-  ],
+  "prevIds": ["4926c337-a337-4a59-aad0-3b0a3437b2c6"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": [
-        "table",
-        "public",
-        "projects"
-      ],
+      "statementTarget": ["table", "public", "projects"],
       "writes": [
         "s|tbl|public.projects",
         "n|tbl|public.projects",
@@ -22,28 +16,18 @@
         "n|type|public.projects",
         "n|rel|public.projects_pkey"
       ],
-      "reads": [
-        "n|sch|public"
-      ]
+      "reads": ["n|sch|public"]
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "projects",
-        "projects_active_name"
-      ],
+      "statementTarget": ["index", "public", "projects", "projects_active_name"],
       "writes": [
         "s|idx|public.projects_active_name",
         "n|idx|public.projects_active_name",
         "e|idx|public.projects_active_name",
         "n|rel|public.projects_active_name"
       ],
-      "reads": [
-        "n|tbl|public.projects",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
     }
   ],
   "deltas": [
@@ -165,9 +149,7 @@
         "schema": "public",
         "table": "projects",
         "name": "projects_pkey",
-        "columns": [
-          "id"
-        ],
+        "columns": ["id"],
         "nameExplicit": false,
         "entityType": "pks"
       }

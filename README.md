@@ -58,7 +58,7 @@ A project has one writable field: `name` (1 to 30 characters after trimming), un
 
 | Method   | Path         | Result                                                                                                     |
 | -------- | ------------ | ---------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/tasks`     | Lists tasks that are not deleted, ordered by priority, newest first.                                       |
+| `GET`    | `/tasks`     | Lists tasks that are not deleted, ordered by priority, newest first. Accepts filters (below).              |
 | `POST`   | `/tasks`     | Creates a task with a server-generated UUIDv7. Returns 201 and `Location`.                                 |
 | `GET`    | `/tasks/:id` | Returns the task.                                                                                          |
 | `PUT`    | `/tasks/:id` | Creates the task with the client UUID (201) or replaces it (200). Omitted fields return to their defaults. |
@@ -66,6 +66,8 @@ A project has one writable field: `name` (1 to 30 characters after trimming), un
 | `DELETE` | `/tasks/:id` | Soft-deletes the task and its Subtasks. Returns 204.                                                       |
 
 Request bodies must use `Content-Type: application/json`. The writable task fields are `title`, `description`, `status` (`todo`, `doing`, `done`), and `priority` (1 to 5), plus `parent_id` to nest a Subtask under another Task, up to four levels deep, `project_id`, and `date`. A parent that does not exist, would create a cycle, or would pass four levels returns 422. Every Task belongs to a project, and a whole tree shares the project of its top-level Task: without `project_id`, a top-level Task goes to the Inbox and a Subtask takes the project of its parent. Changing the project of a top-level Task, or moving a Task under a parent in another project, moves all its Subtasks with it. A project that does not exist or was deleted, or a Subtask project that differs from its parent's, returns 422. The `date` is a Partial Date in the same format as a note date, but it may be in the past or in the future. `null` means "no value": it clears `description` and `date`, moves the Task to the top level as `parent_id`, and is rejected with 400 in any other field. An empty `description` also clears it. Errors use RFC 9457 problem details (`application/problem+json`).
+
+`GET /tasks` accepts the query filters `project` (a project that is not deleted; an unknown or deleted one returns 404), `status` (repeat it for more than one status), and `from` and `to` (Partial Dates). Different filters combine with AND. A Task matches the date range when the period of its `date` overlaps it, and a Task without a date never matches `from` or `to`. Each Task matches on its own fields, so a filtered list may have a Subtask without its parent. A repeated `project`, `from` or `to` returns 400.
 
 | Method   | Path             | Result                                                                         |
 | -------- | ---------------- | ------------------------------------------------------------------------------ |

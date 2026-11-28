@@ -3,92 +3,48 @@
   "version": "10",
   "dialect": "postgres",
   "id": "9476cc90-9d0d-4270-be33-03e7935ef226",
-  "prevIds": [
-    "76bc8a99-fcf2-4cbb-9b38-f767a8c91ccc"
-  ],
+  "prevIds": ["76bc8a99-fcf2-4cbb-9b38-f767a8c91ccc"],
   "footprints": [
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "tasks",
-        "project_id"
-      ],
+      "statementTarget": ["column", "public", "tasks", "project_id"],
       "writes": [
         "s|col|public.tasks.project_id",
         "n|col|public.tasks.project_id",
         "e|col|public.tasks.project_id"
       ],
-      "reads": [
-        "n|tbl|public.tasks",
-        "n|sch|public"
-      ]
+      "reads": ["n|tbl|public.tasks", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "tasks",
-        "date"
-      ],
-      "writes": [
-        "s|col|public.tasks.date",
-        "n|col|public.tasks.date",
-        "e|col|public.tasks.date"
-      ],
-      "reads": [
-        "n|tbl|public.tasks",
-        "n|sch|public"
-      ]
+      "statementTarget": ["column", "public", "tasks", "date"],
+      "writes": ["s|col|public.tasks.date", "n|col|public.tasks.date", "e|col|public.tasks.date"],
+      "reads": ["n|tbl|public.tasks", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": [
-        "column",
-        "public",
-        "tasks",
-        "date_precision"
-      ],
+      "statementTarget": ["column", "public", "tasks", "date_precision"],
       "writes": [
         "s|col|public.tasks.date_precision",
         "n|col|public.tasks.date_precision",
         "e|col|public.tasks.date_precision"
       ],
-      "reads": [
-        "n|tbl|public.tasks",
-        "n|sch|public",
-        "n|enum|public.date_precision"
-      ]
+      "reads": ["n|tbl|public.tasks", "n|sch|public", "n|enum|public.date_precision"]
     },
     {
       "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
-        "tasks",
-        "tasks_project_id_idx"
-      ],
+      "statementTarget": ["index", "public", "tasks", "tasks_project_id_idx"],
       "writes": [
         "s|idx|public.tasks_project_id_idx",
         "n|idx|public.tasks_project_id_idx",
         "e|idx|public.tasks_project_id_idx",
         "n|rel|public.tasks_project_id_idx"
       ],
-      "reads": [
-        "n|tbl|public.tasks",
-        "n|sch|public",
-        "n|col|public.tasks.project_id"
-      ]
+      "reads": ["n|tbl|public.tasks", "n|sch|public", "n|col|public.tasks.project_id"]
     },
     {
       "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "tasks"
-      ],
+      "statementTarget": ["table", "public", "tasks"],
       "writes": [
         "s|fk|public.tasks.tasks_project_id_projects_id_fkey",
         "n|fk|public.tasks.tasks_project_id_projects_id_fkey",
@@ -107,11 +63,7 @@
     },
     {
       "statementType": "add_check",
-      "statementTarget": [
-        "table",
-        "public",
-        "tasks"
-      ],
+      "statementTarget": ["table", "public", "tasks"],
       "writes": [
         "s|ck|public.tasks.tasks_date_with_precision",
         "n|ck|public.tasks.tasks_date_with_precision",
@@ -127,11 +79,7 @@
     },
     {
       "statementType": "add_check",
-      "statementTarget": [
-        "table",
-        "public",
-        "tasks"
-      ],
+      "statementTarget": ["table", "public", "tasks"],
       "writes": [
         "s|ck|public.tasks.tasks_date_truncated",
         "n|ck|public.tasks.tasks_date_truncated",
@@ -225,14 +173,10 @@
         "table": "tasks",
         "name": "tasks_project_id_projects_id_fkey",
         "nameExplicit": false,
-        "columns": [
-          "project_id"
-        ],
+        "columns": ["project_id"],
         "schemaTo": "public",
         "tableTo": "projects",
-        "columnsTo": [
-          "id"
-        ],
+        "columnsTo": ["id"],
         "onUpdate": "NO ACTION",
         "onDelete": "NO ACTION",
         "entityType": "fks"
