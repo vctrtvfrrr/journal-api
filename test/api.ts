@@ -3,6 +3,7 @@ import { type BunSQLDatabase, drizzle } from "drizzle-orm/bun-sql/postgres";
 import { masterPasswordHash } from "../src/config";
 import { connectDatabase } from "../src/db/client";
 import { CONTRACT_VERSION } from "../src/http/contract-version";
+import { INBOX_ID } from "../src/modules/projects/projects.table";
 import { serve } from "../src/server";
 import { type ContractClient, contractClient } from "./contract";
 import { TEST_PASSWORD } from "./password";
@@ -63,6 +64,7 @@ export async function withPooledServer(run: (server: TestServer) => Promise<void
     await serveTest(db, pool, run);
   } finally {
     await pool`TRUNCATE tasks, notes, notebooks, devices`;
+    await pool`DELETE FROM projects WHERE id <> ${INBOX_ID}`;
   }
 }
 

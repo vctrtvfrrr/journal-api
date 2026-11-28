@@ -45,6 +45,17 @@ The cookie needs HTTPS and a web client on the same registrable domain as the AP
 
 ## Endpoints
 
+| Method   | Path            | Result                                                                        |
+| -------- | --------------- | ----------------------------------------------------------------------------- |
+| `GET`    | `/projects`     | Lists projects that are not deleted, the Inbox included.                      |
+| `POST`   | `/projects`     | Creates a project with a server-generated UUIDv7. Returns 201 and `Location`. |
+| `GET`    | `/projects/:id` | Returns the project.                                                          |
+| `PUT`    | `/projects/:id` | Creates the project with the client UUID (201) or renames it (200).           |
+| `PATCH`  | `/projects/:id` | Changes only the fields in the body.                                          |
+| `DELETE` | `/projects/:id` | Soft-deletes the project, even when it has tasks. Returns 204.                |
+
+A project has one writable field: `name` (1 to 30 characters after trimming), unique among projects that are not deleted, ignoring case. The Inbox always exists with the ID `00000000-0000-7000-8000-000000000001` and the name `Inbox`: renaming or deleting it returns 409. Deleting a project keeps its tasks reachable through `/tasks/:id` and the unfiltered `GET /tasks`.
+
 | Method   | Path         | Result                                                                                                     |
 | -------- | ------------ | ---------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/tasks`     | Lists tasks that are not deleted, ordered by priority, newest first.                                       |

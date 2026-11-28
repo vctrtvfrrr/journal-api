@@ -8,6 +8,7 @@ import { deviceRoutes } from "./modules/devices/devices.routes";
 import { healthRoutes } from "./modules/health/health.routes";
 import { notebookRoutes } from "./modules/notebooks/notebooks.routes";
 import { noteRoutes } from "./modules/notes/notes.routes";
+import { projectRoutes } from "./modules/projects/projects.routes";
 import { taskRoutes } from "./modules/tasks/tasks.routes";
 
 export function serve(
@@ -50,7 +51,12 @@ export function appRoutes(
   auth = authenticator(db, origins),
 ) {
   return {
-    ...auth.guardAll({ ...taskRoutes(db), ...notebookRoutes(db), ...noteRoutes(db) }),
+    ...auth.guardAll({
+      ...projectRoutes(db),
+      ...taskRoutes(db),
+      ...notebookRoutes(db),
+      ...noteRoutes(db),
+    }),
     ...deviceRoutes(db, passwordHash, auth, origins),
   };
 }
