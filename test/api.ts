@@ -1,5 +1,5 @@
 import type { SQL } from "bun";
-import { drizzle } from "drizzle-orm/bun-sql/postgres";
+import { type BunSQLDatabase, drizzle } from "drizzle-orm/bun-sql/postgres";
 import { masterPasswordHash } from "../src/config";
 import { connectDatabase } from "../src/db/client";
 import { CONTRACT_VERSION } from "../src/http/contract-version";
@@ -32,53 +32,84 @@ export function cookieToken(response: Response) {
   return TOKEN_COOKIE.exec(response.headers.get("set-cookie") ?? "")?.[1];
 }
 
+class RollbackTest extends Error {}
+
+/**
+ * Runs the test inside a transaction that is always rolled back. The server gets the drizzle
+ * transaction, so a transaction opened by a handler becomes a savepoint instead of a COMMIT.
+ */
 export async function withServer(run: (server: TestServer) => Promise<void>) {
   await using pool = connectDatabase().$client;
-  using sql = await pool.reserve();
+  using connection = await pool.reserve();
 
-  await sql`BEGIN`;
   try {
-    using server = serve(drizzle({ client: sql }), {
-      passwordHash: masterPasswordHash(),
-      trustedOrigins: [TRUSTED_ORIGIN],
-      hostname: "127.0.0.1",
-      port: 0,
+    await drizzle({ client: connection }).transaction(async (tx) => {
+      await serveTest(tx as unknown as BunSQLDatabase, transactionClient(tx), run);
+      throw new RollbackTest();
     });
-    const baseUrl = server.url.href.replace(/\/$/, "");
-    const clientFor = (token?: string) =>
-      contractClient(baseUrl, token ? { authorization: `Bearer ${token}` } : {});
-    const cookieClientFor = (token: string, fetchMetadata = SAME_ORIGIN) =>
-      contractClient(baseUrl, { ...cookieHeader(token), ...fetchMetadata });
-
-    async function login(name = "Test device") {
-      const { data } = await clientFor().POST("/devices", {
-        body: { password: TEST_PASSWORD, name },
-      });
-      if (!data || !("token" in data)) throw new Error("The login did not return a token.");
-      return data;
-    }
-
-    async function loginWithCookie(name = "Browser") {
-      const { data, response } = await clientFor().POST("/devices", {
-        body: { password: TEST_PASSWORD, name, token_delivery: "cookie" },
-        headers: SAME_ORIGIN,
-      });
-      return { id: data!.id, token: cookieToken(response)! };
-    }
-
-    const { token } = await login();
-    await run({
-      api: clientFor(token),
-      clientFor,
-      cookieClientFor,
-      login,
-      loginWithCookie,
-      url: (path) => new URL(path, server.url),
-      sql,
-    });
-  } finally {
-    await sql`ROLLBACK`;
+  } catch (error) {
+    if (!(error instanceof RollbackTest)) throw error;
   }
+}
+
+/**
+ * Runs the test against a server with its own connection pool, for requests that must run
+ * concurrently. Writes are committed, so the test database is emptied afterwards.
+ */
+export async function withPooledServer(run: (server: TestServer) => Promise<void>) {
+  const db = connectDatabase();
+  await using pool = db.$client;
+  try {
+    await serveTest(db, pool, run);
+  } finally {
+    await pool`TRUNCATE tasks, notes, notebooks, devices`;
+  }
+}
+
+// drizzle has no public accessor for the Bun client behind a transaction.
+function transactionClient(tx: unknown): SQL {
+  return (tx as { session: { client: SQL } }).session.client;
+}
+
+async function serveTest(db: BunSQLDatabase, sql: SQL, run: (server: TestServer) => Promise<void>) {
+  using server = serve(db, {
+    passwordHash: masterPasswordHash(),
+    trustedOrigins: [TRUSTED_ORIGIN],
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const baseUrl = server.url.href.replace(/\/$/, "");
+  const clientFor = (token?: string) =>
+    contractClient(baseUrl, token ? { authorization: `Bearer ${token}` } : {});
+  const cookieClientFor = (token: string, fetchMetadata = SAME_ORIGIN) =>
+    contractClient(baseUrl, { ...cookieHeader(token), ...fetchMetadata });
+
+  async function login(name = "Test device") {
+    const { data } = await clientFor().POST("/devices", {
+      body: { password: TEST_PASSWORD, name },
+    });
+    if (!data || !("token" in data)) throw new Error("The login did not return a token.");
+    return data;
+  }
+
+  async function loginWithCookie(name = "Browser") {
+    const { data, response } = await clientFor().POST("/devices", {
+      body: { password: TEST_PASSWORD, name, token_delivery: "cookie" },
+      headers: SAME_ORIGIN,
+    });
+    return { id: data!.id, token: cookieToken(response)! };
+  }
+
+  const { token } = await login();
+  await run({
+    api: clientFor(token),
+    clientFor,
+    cookieClientFor,
+    login,
+    loginWithCookie,
+    url: (path) => new URL(path, server.url),
+    sql,
+  });
 }
 
 export function errorPointers(problem: unknown) {
