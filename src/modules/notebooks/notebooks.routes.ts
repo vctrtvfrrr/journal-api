@@ -4,7 +4,7 @@ import { z } from "zod";
 import { readBody } from "../../http/body";
 import { problem } from "../../http/problem";
 import { json, type JsonBody, type Schema } from "../../http/json";
-import { NOTEBOOKS_ACTIVE_NAME, notebooks } from "./notebooks.table";
+import { NOTEBOOKS_NOT_DELETED_NAME, notebooks } from "./notebooks.table";
 import { trimWhitespace } from "../../lib/text";
 
 const notebookFields = {
@@ -20,7 +20,7 @@ const notebookSchema = z
 
 const notebookChangesSchema = notebookSchema.partial();
 
-export async function isActiveNotebook(db: BunSQLDatabase, id: string) {
+export async function isNotebookNotDeleted(db: BunSQLDatabase, id: string) {
   const [notebook] = await db
     .select({ id: notebooks.id })
     .from(notebooks)
@@ -81,7 +81,7 @@ export function notebookRoutes(db: BunSQLDatabase) {
             })
             .returning({ ...notebookFields, inserted: sql<boolean>`xmax = 0` });
 
-          if (!row) return problem(409, `Notebook ${id} was archived.`);
+          if (!row) return problem(409, `Notebook ${id} was deleted.`);
           const { inserted, ...notebook } = row;
           return inserted ? created(notebook) : json<Schema<"Notebook">>(notebook);
         });
@@ -120,15 +120,15 @@ async function withUniqueName(name: string, write: () => Promise<Response>) {
   try {
     return await write();
   } catch (error) {
-    if (!violatesUniqueActiveName(error)) throw error;
+    if (!violatesUniqueNotebookName(error)) throw error;
     return problem(409, `A notebook named ${name} already exists.`);
   }
 }
 
-function violatesUniqueActiveName(error: unknown) {
+function violatesUniqueNotebookName(error: unknown) {
   if (!(error instanceof DrizzleQueryError)) return false;
   const cause = error.cause as { constraint?: unknown } | undefined;
-  return cause?.constraint === NOTEBOOKS_ACTIVE_NAME;
+  return cause?.constraint === NOTEBOOKS_NOT_DELETED_NAME;
 }
 
 type NotebookRequest = Bun.BunRequest<"/notebooks/:id">;

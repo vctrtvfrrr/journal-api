@@ -44,7 +44,7 @@ export function taskRoutes(db: BunSQLDatabase) {
       .where(eq(tasks.id, id));
 
     if (!task) return "missing";
-    return task.deleted ? "deleted" : "active";
+    return task.deleted ? "deleted" : "not-deleted";
   }
 
   async function findTask(id: string) {
@@ -139,7 +139,7 @@ export function taskRoutes(db: BunSQLDatabase) {
         if (parent === undefined) return update(db);
         return db.transaction(async (tx) => {
           await lockTree(tx);
-          if ((await taskStatus(tx, id)) !== "active") return taskNotFound(id);
+          if ((await taskStatus(tx, id)) !== "not-deleted") return taskNotFound(id);
           return (await parentRejection(tx, id, parent)) ?? update(tx);
         });
       }),

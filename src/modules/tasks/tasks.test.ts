@@ -22,7 +22,7 @@ describe("GET /tasks", () => {
     });
   });
 
-  test("lists active tasks by priority, creation date, and ID", async () => {
+  test("lists tasks that are not deleted, ordered by priority, creation date, and ID", async () => {
     await withServer(async ({ api, sql }) => {
       const first = "00000000-0000-7000-8000-000000000001";
       const second = "00000000-0000-7000-8000-000000000002";
@@ -509,7 +509,10 @@ describe("PATCH /tasks/:id", () => {
     });
   });
 
-  test("returns 404 when the task does not exist or was deleted", async () => {
+  test.each([
+    ["its status", { status: "done" }],
+    ["its parent", { parent_id: null }],
+  ] as const)("returns 404 when changing %s on a missing or deleted task", async (_, body) => {
     await withServer(async ({ api, sql }) => {
       const deleted = "00000000-0000-7000-8000-000000000002";
       await sql`INSERT INTO tasks (id, title, deleted_at) VALUES (${deleted}, 'Gone', now())`;
@@ -517,7 +520,7 @@ describe("PATCH /tasks/:id", () => {
       for (const missing of [id, deleted]) {
         const { response } = await api.PATCH("/tasks/{id}", {
           params: { path: { id: missing } },
-          body: { status: "done" },
+          body,
         });
         expect(response.status).toBe(404);
       }

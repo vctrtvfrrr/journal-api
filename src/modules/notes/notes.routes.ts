@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { z } from "zod";
 import { readBody } from "../../http/body";
-import { isActiveNotebook, notebookNotFound } from "../notebooks/notebooks.routes";
+import { isNotebookNotDeleted, notebookNotFound } from "../notebooks/notebooks.routes";
 import { formatPartialDate, isInFuture, parsePartialDate } from "../../lib/partial-date";
 import { problem } from "../../http/problem";
 import { json, type Schema } from "../../http/json";
@@ -48,13 +48,13 @@ export function noteRoutes(db: BunSQLDatabase) {
     return note ? json<Schema<"Note">>(toApi(note)) : noteNotFound(id);
   }
 
-  async function rejectInactiveNotebook(notebookId: string | undefined) {
-    if (notebookId === undefined || (await isActiveNotebook(db, notebookId))) return undefined;
+  async function rejectMissingOrDeletedNotebook(notebookId: string | undefined) {
+    if (notebookId === undefined || (await isNotebookNotDeleted(db, notebookId))) return undefined;
     return problem(422, "The Notebook cannot be used.", {
       errors: [
         {
           pointer: "#/notebook_id",
-          detail: `Notebook ${notebookId} does not exist or was archived.`,
+          detail: `Notebook ${notebookId} does not exist or was deleted.`,
         },
       ],
     });
@@ -67,7 +67,7 @@ export function noteRoutes(db: BunSQLDatabase) {
       .where(eq(notes.id, id));
 
     if (!note) return "missing";
-    return note.deleted ? "deleted" : "active";
+    return note.deleted ? "deleted" : "not-deleted";
   }
 
   return {
@@ -78,7 +78,7 @@ export function noteRoutes(db: BunSQLDatabase) {
         if (!notebookId.success) {
           return problem(400, "The notebook query parameter must be a Notebook UUIDv7.");
         }
-        if (!(await isActiveNotebook(db, notebookId.data))) {
+        if (!(await isNotebookNotDeleted(db, notebookId.data))) {
           return notebookNotFound(notebookId.data);
         }
 
@@ -96,7 +96,7 @@ export function noteRoutes(db: BunSQLDatabase) {
       async POST(request: Request) {
         const input = await readBody(request, newNoteSchema);
         if (input instanceof Response) return input;
-        const rejection = await rejectInactiveNotebook(input.notebook_id);
+        const rejection = await rejectMissingOrDeletedNotebook(input.notebook_id);
         if (rejection) return rejection;
 
         const [note] = await db
@@ -113,7 +113,7 @@ export function noteRoutes(db: BunSQLDatabase) {
         const input = await readBody(request, newNoteSchema);
         if (input instanceof Response) return input;
         if ((await noteStatus(id)) === "deleted") return noteDeleted(id);
-        const rejection = await rejectInactiveNotebook(input.notebook_id);
+        const rejection = await rejectMissingOrDeletedNotebook(input.notebook_id);
         if (rejection) return rejection;
 
         const columns = newNoteColumns(input);
@@ -135,8 +135,8 @@ export function noteRoutes(db: BunSQLDatabase) {
         const changes = await readBody(request, noteChangesSchema);
         if (changes instanceof Response) return changes;
         if (Object.keys(changes).length === 0) return findNote(id);
-        if ((await noteStatus(id)) !== "active") return noteNotFound(id);
-        const rejection = await rejectInactiveNotebook(changes.notebook_id);
+        if ((await noteStatus(id)) !== "not-deleted") return noteNotFound(id);
+        const rejection = await rejectMissingOrDeletedNotebook(changes.notebook_id);
         if (rejection) return rejection;
 
         const [note] = await db

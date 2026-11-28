@@ -475,7 +475,7 @@ describe("GET /notes", () => {
     });
   });
 
-  test("returns 404 for an archived notebook", async () => {
+  test("returns 404 for a deleted notebook", async () => {
     await withNotebook(async ({ api, sql }) => {
       await sql`UPDATE notebooks SET deleted_at = now() WHERE id = ${notebookId}`;
 
@@ -699,13 +699,13 @@ describe("POST /notes", () => {
         status: 422,
         detail: "The Notebook cannot be used.",
         errors: [
-          { pointer: "#/notebook_id", detail: `Notebook ${id} does not exist or was archived.` },
+          { pointer: "#/notebook_id", detail: `Notebook ${id} does not exist or was deleted.` },
         ],
       });
     });
   });
 
-  test("returns 422 for an archived notebook", async () => {
+  test("returns 422 for a deleted notebook", async () => {
     await withNotebook(async ({ api, sql }) => {
       await sql`UPDATE notebooks SET deleted_at = now() WHERE id = ${otherNotebookId}`;
 
@@ -714,7 +714,14 @@ describe("POST /notes", () => {
       });
 
       expect(response.status).toBe(422);
-      expect(errorPointers(error)).toEqual(["#/notebook_id"]);
+      expect(error).toMatchObject({
+        errors: [
+          {
+            pointer: "#/notebook_id",
+            detail: `Notebook ${otherNotebookId} does not exist or was deleted.`,
+          },
+        ],
+      });
     });
   });
 
@@ -794,7 +801,7 @@ describe("PUT /notes/:id", () => {
     });
   });
 
-  test("rejects keeping a note in its archived notebook", async () => {
+  test("rejects keeping a note in its deleted notebook", async () => {
     await withNotebook(async ({ api, sql }) => {
       await insertNote(sql, { id, date: "2025-07-18", precision: "day" });
       await sql`UPDATE notebooks SET deleted_at = now() WHERE id = ${notebookId}`;
@@ -907,14 +914,19 @@ describe("PATCH /notes/:id", () => {
     });
   });
 
-  test("returns 404 for a missing note before checking the notebook", async () => {
-    await withNotebook(async ({ api }) => {
-      const { response } = await api.PATCH("/notes/{id}", {
-        ...byId,
-        body: { notebook_id: noteId(99) },
-      });
+  test("returns 404 for a missing or deleted note before checking the notebook", async () => {
+    await withNotebook(async ({ api, sql }) => {
+      const deletedId = noteId(2);
+      await insertNote(sql, { id: deletedId, date: "2025-07-18", precision: "day", deleted: true });
 
-      expect(response.status).toBe(404);
+      for (const note of [id, deletedId]) {
+        const { response } = await api.PATCH("/notes/{id}", {
+          params: { path: { id: note } },
+          body: { notebook_id: noteId(99) },
+        });
+
+        expect(response.status).toBe(404);
+      }
     });
   });
 

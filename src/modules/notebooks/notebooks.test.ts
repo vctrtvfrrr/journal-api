@@ -41,7 +41,7 @@ describe("POST /notebooks", () => {
     });
   });
 
-  test("returns 409 when an active notebook already has the name, ignoring case", async () => {
+  test("returns 409 when a notebook that is not deleted already has the name, ignoring case", async () => {
     await withServer(async ({ api }) => {
       await api.POST("/notebooks", { body: { name: "Plantas" } });
 
@@ -53,7 +53,7 @@ describe("POST /notebooks", () => {
     });
   });
 
-  test("reuses the name of an archived notebook", async () => {
+  test("reuses the name of a deleted notebook", async () => {
     await withServer(async ({ api }) => {
       const { data: first } = await api.POST("/notebooks", { body: { name: "Plantas" } });
       await api.DELETE("/notebooks/{id}", { params: { path: { id: first!.id } } });
@@ -66,7 +66,7 @@ describe("POST /notebooks", () => {
 });
 
 describe("GET /notebooks", () => {
-  test("lists the active notebooks in creation order", async () => {
+  test("lists notebooks that are not deleted in creation order", async () => {
     await withServer(async ({ api, sql }) => {
       await sql`
         INSERT INTO notebooks (id, name, created_at, deleted_at) VALUES
@@ -84,12 +84,12 @@ describe("GET /notebooks", () => {
 });
 
 describe("GET /notebooks/:id", () => {
-  test("returns 404 when the notebook does not exist or was archived", async () => {
+  test("returns 404 when the notebook does not exist or was deleted", async () => {
     await withServer(async ({ api, sql }) => {
-      const archived = "00000000-0000-7000-8000-000000000002";
-      await sql`INSERT INTO notebooks (id, name, deleted_at) VALUES (${archived}, 'Velho', now())`;
+      const deleted = "00000000-0000-7000-8000-000000000002";
+      await sql`INSERT INTO notebooks (id, name, deleted_at) VALUES (${deleted}, 'Velho', now())`;
 
-      for (const missing of [id, archived]) {
+      for (const missing of [id, deleted]) {
         const { error, response } = await api.GET("/notebooks/{id}", {
           params: { path: { id: missing } },
         });
@@ -147,7 +147,7 @@ describe("PUT /notebooks/:id", () => {
     });
   });
 
-  test("returns 409 when the ID belongs to an archived notebook", async () => {
+  test("returns 409 when the ID belongs to a deleted notebook", async () => {
     await withServer(async ({ api, sql }) => {
       await sql`INSERT INTO notebooks (id, name, deleted_at) VALUES (${id}, 'Velho', now())`;
 
@@ -157,11 +157,11 @@ describe("PUT /notebooks/:id", () => {
       });
 
       expect(response.status).toBe(409);
-      expect(error).toMatchObject({ detail: `Notebook ${id} was archived.` });
+      expect(error).toMatchObject({ detail: `Notebook ${id} was deleted.` });
     });
   });
 
-  test("returns 409 when another active notebook has the name", async () => {
+  test("returns 409 when another notebook that is not deleted has the name", async () => {
     await withServer(async ({ api }) => {
       await api.POST("/notebooks", { body: { name: "Diário" } });
 
@@ -204,7 +204,7 @@ describe("PATCH /notebooks/:id", () => {
     });
   });
 
-  test("returns 409 when another active notebook has the name", async () => {
+  test("returns 409 when another notebook that is not deleted has the name", async () => {
     await withServer(async ({ api, sql }) => {
       await sql`INSERT INTO notebooks (id, name) VALUES (${id}, 'Faculdade')`;
       await api.POST("/notebooks", { body: { name: "Diário" } });
@@ -218,7 +218,7 @@ describe("PATCH /notebooks/:id", () => {
     });
   });
 
-  test("returns 404 when the notebook was archived", async () => {
+  test("returns 404 when the notebook was deleted", async () => {
     await withServer(async ({ api, sql }) => {
       await sql`INSERT INTO notebooks (id, name, deleted_at) VALUES (${id}, 'Velho', now())`;
 
@@ -233,7 +233,7 @@ describe("PATCH /notebooks/:id", () => {
 });
 
 describe("DELETE /notebooks/:id", () => {
-  test("archives a notebook that still has notes, keeping the notes reachable by ID", async () => {
+  test("deletes a notebook that still has notes, keeping the notes reachable by ID", async () => {
     await withServer(async ({ api }) => {
       const { data: notebook } = await api.POST("/notebooks", { body: { name: "Diário" } });
       const { data: note } = await api.POST("/notes", {
