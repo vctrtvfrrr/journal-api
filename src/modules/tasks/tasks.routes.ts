@@ -5,11 +5,23 @@ import { z } from "zod";
 import { readBody } from "../../http/body";
 import { problem } from "../../http/problem";
 import { json, type JsonBody, type Schema } from "../../http/json";
-import { deleteSubtree, lockTree, parentRejection } from "./task-tree";
+import {
+  deleteSubtree,
+  lockTree,
+  moveSubtreeToProject,
+  parentRejection,
+  projectOfTask,
+  projectRejection,
+} from "./task-tree";
 import { tasks } from "./tasks.table";
+import { formatPartialDate, parsePartialDate, type StoredDate } from "../../lib/partial-date";
 import { trimWhitespace } from "../../lib/text";
+import { projectId } from "../projects/projects.routes";
+import { INBOX_ID } from "../projects/projects.table";
 
 const { deleted_at: _, ...taskFields } = getColumns(tasks);
+
+type StoredTask = Omit<typeof tasks.$inferSelect, "deleted_at">;
 
 const writableFields = { title: true, description: true, status: true, priority: true } as const;
 
@@ -27,24 +39,47 @@ const fieldRules = {
 const taskId = z.uuidv7().transform((id) => id.toLowerCase());
 const parentId = taskId.nullable();
 
+const taskDate = z
+  .string()
+  .transform((text, context) => {
+    const stored = parsePartialDate(text);
+    if (stored) return stored;
+    context.issues.push({
+      code: "custom",
+      input: text,
+      message: "Must be a Partial Date that exists, such as 2026-12-05.",
+    });
+    return z.NEVER;
+  })
+  .nullable();
+
 const newTaskSchema = createInsertSchema(tasks, fieldRules)
   .pick(writableFields)
-  .extend({ parent_id: parentId.default(null) })
+  .extend({
+    parent_id: parentId.default(null),
+    project_id: projectId.optional(),
+    date: taskDate.default(null),
+  })
   .strict();
 const taskChangesSchema = createUpdateSchema(tasks, fieldRules)
   .pick(writableFields)
-  .extend({ parent_id: parentId.optional() })
+  .extend({
+    parent_id: parentId.optional(),
+    project_id: projectId.optional(),
+    date: taskDate.optional(),
+  })
   .strict();
 
 export function taskRoutes(db: BunSQLDatabase) {
-  async function taskStatus(tx: BunSQLDatabase, id: string) {
+  async function currentTask(tx: BunSQLDatabase, id: string) {
     const [task] = await tx
-      .select({ deleted: sql<boolean>`${tasks.deleted_at} is not null` })
+      .select({
+        parent_id: tasks.parent_id,
+        deleted: sql<boolean>`${tasks.deleted_at} is not null`,
+      })
       .from(tasks)
       .where(eq(tasks.id, id));
-
-    if (!task) return "missing";
-    return task.deleted ? "deleted" : "not-deleted";
+    return task;
   }
 
   async function findTask(id: string) {
@@ -53,7 +88,7 @@ export function taskRoutes(db: BunSQLDatabase) {
       .from(tasks)
       .where(and(eq(tasks.id, id), isNull(tasks.deleted_at)));
 
-    return task ? json<Schema<"Task">>(task) : taskNotFound(id);
+    return task ? json<Schema<"Task">>(toApiTask(task)) : taskNotFound(id);
   }
 
   return {
@@ -65,24 +100,30 @@ export function taskRoutes(db: BunSQLDatabase) {
           .where(isNull(tasks.deleted_at))
           .orderBy(asc(tasks.priority), desc(tasks.created_at), asc(tasks.id));
 
-        return json<Schema<"Task">[]>(rows);
+        return json<Schema<"Task">[]>(rows.map(toApiTask));
       },
       async POST(request: Request) {
         const input = await readBody(request, newTaskSchema);
         if (input instanceof Response) return input;
         const id = Bun.randomUUIDv7();
 
-        const insert = (tx: BunSQLDatabase) =>
+        const insert = (tx: BunSQLDatabase, project_id: string) =>
           tx
             .insert(tasks)
-            .values({ ...input, id })
+            .values({ ...input, ...dateColumns(input.date), id, project_id })
             .returning(taskFields)
-            .then(([task]) => created(task!));
+            .then(([task]) => created(toApiTask(task!)));
 
-        if (input.parent_id === null) return insert(db);
+        if (input.parent_id === null && input.project_id === undefined) {
+          return insert(db, INBOX_ID);
+        }
         return db.transaction(async (tx) => {
           await lockTree(tx);
-          return (await parentRejection(tx, id, input.parent_id)) ?? insert(tx);
+          const rejection =
+            (await parentRejection(tx, id, input.parent_id)) ??
+            (await projectRejection(tx, input.project_id, input.parent_id));
+          if (rejection) return rejection;
+          return insert(tx, await projectAfterReplace(tx, input));
         });
       },
     },
@@ -94,21 +135,26 @@ export function taskRoutes(db: BunSQLDatabase) {
 
         return db.transaction(async (tx) => {
           await lockTree(tx);
-          if ((await taskStatus(tx, id)) === "deleted") return taskDeleted(id);
-          const rejection = await parentRejection(tx, id, input.parent_id);
+          if ((await currentTask(tx, id))?.deleted) return taskDeleted(id);
+          const rejection =
+            (await parentRejection(tx, id, input.parent_id)) ??
+            (await projectRejection(tx, input.project_id, input.parent_id));
           if (rejection) return rejection;
+          const project_id = await projectAfterReplace(tx, input);
 
           const [row] = await tx
             .insert(tasks)
-            .values({ ...input, id })
+            .values({ ...input, ...dateColumns(input.date), id, project_id })
             .onConflictDoUpdate({
               target: tasks.id,
               set: {
+                project_id,
                 parent_id: input.parent_id,
                 title: input.title,
                 description: input.description ?? null,
                 status: input.status ?? sql`default`,
                 priority: input.priority ?? sql`default`,
+                ...dateColumns(input.date),
                 updated_at: sql`statement_timestamp()`,
               },
               setWhere: isNull(tasks.deleted_at),
@@ -117,30 +163,47 @@ export function taskRoutes(db: BunSQLDatabase) {
 
           if (!row) return taskDeleted(id);
           const { inserted, ...task } = row;
-          return inserted ? created(task) : json<Schema<"Task">>(task);
+          if (inserted) return created(toApiTask(task));
+          await moveSubtreeToProject(tx, id, project_id);
+          return json<Schema<"Task">>(toApiTask(task));
         });
       }),
       PATCH: withTaskId(async (id, request) => {
-        const changes = await readBody(request, taskChangesSchema);
-        if (changes instanceof Response) return changes;
-        if (Object.keys(changes).length === 0) return findTask(id);
+        const body = await readBody(request, taskChangesSchema);
+        if (body instanceof Response) return body;
+        const { date, ...changes } = body;
+        if (Object.keys(changes).length === 0 && date === undefined) return findTask(id);
+        const columns = { ...changes, ...(date === undefined ? {} : dateColumns(date)) };
 
-        const update = async (tx: BunSQLDatabase) => {
+        const update = async (tx: BunSQLDatabase, project_id?: string) => {
           const [task] = await tx
             .update(tasks)
-            .set({ ...changes, updated_at: sql`statement_timestamp()` })
+            .set({ ...columns, project_id, updated_at: sql`statement_timestamp()` })
             .where(and(eq(tasks.id, id), isNull(tasks.deleted_at)))
             .returning(taskFields);
 
-          return task ? json<Schema<"Task">>(task) : taskNotFound(id);
+          return task ? json<Schema<"Task">>(toApiTask(task)) : taskNotFound(id);
         };
 
-        const parent = changes.parent_id;
-        if (parent === undefined) return update(db);
+        if (changes.parent_id === undefined && changes.project_id === undefined) return update(db);
         return db.transaction(async (tx) => {
           await lockTree(tx);
-          if ((await taskStatus(tx, id)) !== "not-deleted") return taskNotFound(id);
-          return (await parentRejection(tx, id, parent)) ?? update(tx);
+          const current = await currentTask(tx, id);
+          if (!current || current.deleted) return taskNotFound(id);
+          const parent = changes.parent_id === undefined ? current.parent_id : changes.parent_id;
+          const rejection =
+            (changes.parent_id === undefined
+              ? undefined
+              : await parentRejection(tx, id, changes.parent_id)) ??
+            (await projectRejection(tx, changes.project_id, parent));
+          if (rejection) return rejection;
+
+          const project_id =
+            changes.project_id ??
+            (changes.parent_id ? await projectOfTask(tx, changes.parent_id) : undefined);
+          const response = await update(tx, project_id);
+          if (project_id) await moveSubtreeToProject(tx, id, project_id);
+          return response;
         });
       }),
       DELETE: withTaskId(async (id) => {
@@ -151,6 +214,26 @@ export function taskRoutes(db: BunSQLDatabase) {
         });
       }),
     },
+  };
+}
+
+async function projectAfterReplace(
+  tx: BunSQLDatabase,
+  input: { parent_id: string | null; project_id?: string },
+) {
+  if (input.project_id) return input.project_id;
+  if (input.parent_id === null) return INBOX_ID;
+  return (await projectOfTask(tx, input.parent_id))!;
+}
+
+function dateColumns(date: StoredDate | null) {
+  return date ?? { date: null, date_precision: null };
+}
+
+function toApiTask({ date, date_precision, ...task }: StoredTask): JsonBody<Schema<"Task">> {
+  return {
+    ...task,
+    date: date && date_precision ? formatPartialDate({ date, date_precision }) : null,
   };
 }
 

@@ -5,6 +5,7 @@ import { masterPasswordHash } from "../../config";
 import { serve } from "../../server";
 import { type TestServer, contractVersion, errorPointers, withServer } from "../../../test/api";
 import { expectContractResponse } from "../../../test/contract";
+import { INBOX_ID as INBOX } from "../projects/projects.table";
 
 async function authorized(login: TestServer["login"]) {
   const { token } = await login();
@@ -45,11 +46,13 @@ describe("GET /tasks", () => {
       expect(data).toEqual([
         {
           id: first,
+          project_id: INBOX,
           parent_id: null,
           title: "First",
           description: "Details",
           status: "doing",
           priority: 1,
+          date: null,
           created_at: "2026-01-02T14:00:00.000Z",
           updated_at: "2026-01-02T15:00:00.000Z",
         },
@@ -75,11 +78,13 @@ describe("GET /tasks/:id", () => {
       expect(response.status).toBe(200);
       expect(data).toEqual({
         id,
+        project_id: INBOX,
         parent_id: null,
         title: "Write report",
         description: "Q3 numbers",
         status: "doing",
         priority: 2,
+        date: null,
         created_at: "2026-01-02T14:00:00.000Z",
         updated_at: "2026-01-03T09:30:00.000Z",
       });
@@ -145,11 +150,13 @@ describe("POST /tasks", () => {
         id: expect.stringMatching(
           /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
         ),
+        project_id: INBOX,
         parent_id: null,
         title: "Buy milk",
         description: "2 liters",
         status: "doing",
         priority: 1,
+        date: null,
         created_at: expect.any(String),
         updated_at: task!.created_at,
       });
@@ -498,11 +505,13 @@ describe("PATCH /tasks/:id", () => {
       expect(response.status).toBe(200);
       expect(data).toEqual({
         id,
+        project_id: INBOX,
         parent_id: null,
         title: "Draft",
         description: "Details",
         status: "todo",
         priority: 2,
+        date: null,
         created_at: "2026-01-01T10:00:00.000Z",
         updated_at: "2026-01-01T10:00:00.000Z",
       });
@@ -594,7 +603,7 @@ describe("DELETE /tasks/:id", () => {
 describe("routing and failures", () => {
   test("returns 404 problem details for an unknown route", async () => {
     await withServer(async ({ login, url }) => {
-      const response = await fetch(url("/projects"), { headers: await authorized(login) });
+      const response = await fetch(url("/unknown"), { headers: await authorized(login) });
 
       expect(response.status).toBe(404);
       expect(response.headers.get("content-type")).toBe("application/problem+json");

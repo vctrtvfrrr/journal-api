@@ -49,6 +49,45 @@ export async function deleteSubtree(tx: Executor, taskId: string) {
   return deleted.length;
 }
 
+export async function projectRejection(
+  tx: Executor,
+  projectId: string | undefined,
+  parentId: string | null,
+) {
+  if (projectId === undefined) return undefined;
+
+  const [project] = await tx.execute(
+    sql`SELECT 1 FROM projects WHERE id = ${projectId} AND deleted_at IS NULL`,
+  );
+  if (!project) return projectRejected(`Project ${projectId} does not exist or was deleted.`);
+
+  if (parentId === null) return undefined;
+  const parentProject = await projectOfTask(tx, parentId);
+  if (parentProject !== projectId) {
+    return projectRejected(`A Subtask must be in the Project of its parent, ${parentProject}.`);
+  }
+}
+
+export async function projectOfTask(tx: Executor, taskId: string) {
+  const [task] = await tx.execute<{ project_id: string }>(
+    sql`SELECT project_id FROM tasks WHERE id = ${taskId}`,
+  );
+  return task?.project_id;
+}
+
+export async function moveSubtreeToProject(tx: Executor, taskId: string, projectId: string) {
+  await tx.execute(sql`
+    WITH RECURSIVE subtree(id) AS (
+      SELECT id FROM tasks WHERE parent_id = ${taskId} AND deleted_at IS NULL
+      UNION ALL
+      SELECT tasks.id FROM tasks JOIN subtree ON tasks.parent_id = subtree.id
+      WHERE tasks.deleted_at IS NULL
+    )
+    UPDATE tasks SET project_id = ${projectId}
+    WHERE id IN (SELECT id FROM subtree) AND project_id <> ${projectId}
+  `);
+}
+
 async function subtreeHeight(tx: Executor, taskId: string) {
   const [subtree] = await tx.execute<{ height: number | null }>(sql`
     WITH RECURSIVE subtree(id, depth) AS (
@@ -67,5 +106,11 @@ const CYCLE = "A Task cannot be under itself or one of its Subtasks.";
 function parentRejected(detail: string) {
   return problem(422, "The parent Task cannot be used.", {
     errors: [{ pointer: "#/parent_id", detail }],
+  });
+}
+
+function projectRejected(detail: string) {
+  return problem(422, "The Project cannot be used.", {
+    errors: [{ pointer: "#/project_id", detail }],
   });
 }
