@@ -44,7 +44,7 @@ export async function deleteSubtree(tx: Executor, taskId: string) {
       SELECT tasks.id FROM tasks JOIN subtree ON tasks.parent_id = subtree.id
       WHERE tasks.deleted_at IS NULL
     )
-    UPDATE tasks SET deleted_at = now() WHERE id IN (SELECT id FROM subtree) RETURNING id
+    UPDATE tasks SET deleted_at = statement_timestamp() WHERE id IN (SELECT id FROM subtree) RETURNING id
   `);
   return deleted.length;
 }

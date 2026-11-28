@@ -23,7 +23,9 @@ const fieldRules = {
   priority: (schema: z.ZodInt) => schema.min(1).max(5),
 };
 
-const parentId = z.uuidv7().nullable();
+// PostgreSQL returns UUIDs in lowercase, and the tree checks compare IDs as strings.
+const taskId = z.uuidv7().transform((id) => id.toLowerCase());
+const parentId = taskId.nullable();
 
 const newTaskSchema = createInsertSchema(tasks, fieldRules)
   .pick(writableFields)
@@ -107,7 +109,7 @@ export function taskRoutes(db: BunSQLDatabase) {
                 description: input.description ?? null,
                 status: input.status ?? sql`default`,
                 priority: input.priority ?? sql`default`,
-                updated_at: sql`now()`,
+                updated_at: sql`statement_timestamp()`,
               },
               setWhere: isNull(tasks.deleted_at),
             })
@@ -126,7 +128,7 @@ export function taskRoutes(db: BunSQLDatabase) {
         const update = async (tx: BunSQLDatabase) => {
           const [task] = await tx
             .update(tasks)
-            .set({ ...changes, updated_at: sql`now()` })
+            .set({ ...changes, updated_at: sql`statement_timestamp()` })
             .where(and(eq(tasks.id, id), isNull(tasks.deleted_at)))
             .returning(taskFields);
 
@@ -156,7 +158,7 @@ type TaskRequest = Bun.BunRequest<"/tasks/:id">;
 
 function withTaskId(handle: (id: string, request: TaskRequest) => Promise<Response>) {
   return (request: TaskRequest) => {
-    const id = z.uuidv7().safeParse(request.params.id);
+    const id = taskId.safeParse(request.params.id);
     if (!id.success) return problem(400, "Task ID must be a UUIDv7.");
     return handle(id.data, request);
   };

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import type { ContractClient } from "../../../test/contract";
 import { withPooledServer, withServer } from "../../../test/api";
+import { lockTree } from "./task-tree";
 
 const missing = "00000000-0000-7000-8000-000000000099";
 const PAST = "2026-01-01T10:00:00Z";
@@ -245,6 +247,20 @@ describe("moving a Task", () => {
 });
 
 describe("PUT /tasks/:id with parent_id", () => {
+  test("detects a cycle when the IDs differ only in letter case", async () => {
+    await withServer(async ({ api }) => {
+      const [root, subtask] = await taskClient(api).chain(2);
+
+      const { error, response } = await api.PUT("/tasks/{id}", {
+        params: { path: { id: root!.toUpperCase() } },
+        body: { title: "Loop", parent_id: subtask },
+      });
+
+      expect(response.status).toBe(422);
+      expect(error).toEqual(cycle);
+    });
+  });
+
   test("moves a Subtask replaced without parent_id to the top level", async () => {
     await withServer(async ({ api }) => {
       const [, subtask] = await taskClient(api).chain(2);
@@ -397,6 +413,32 @@ describe("concurrent tree writes", () => {
         const parents = await Promise.all([a, b].map(async (id) => (await tasks.get(id)).data!));
         expect(parents.filter((task) => task.parent_id === null)).toHaveLength(1);
       }
+    });
+  });
+
+  test("a move that waited for the tree keeps updated_at after a concurrent edit", async () => {
+    await withPooledServer(async ({ api, sql }) => {
+      const tasks = taskClient(api);
+      const task = await tasks.create("Task");
+      const parent = await tasks.create("Parent");
+      using holder = await sql.reserve();
+      await holder`BEGIN`;
+      await lockTree(drizzle({ client: holder }));
+
+      const move = tasks.move(task, parent);
+      while (
+        (await sql`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`).length === 0
+      ) {
+        await Bun.sleep(5);
+      }
+      const { data: edited } = await api.PATCH("/tasks/{id}", {
+        params: { path: { id: task } },
+        body: { title: "Edited" },
+      });
+      await holder`COMMIT`;
+      const { data: moved } = await move;
+
+      expect(Date.parse(moved!.updated_at)).toBeGreaterThanOrEqual(Date.parse(edited!.updated_at));
     });
   });
 

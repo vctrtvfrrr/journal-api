@@ -98,6 +98,18 @@ Production runs at `https://journal.victor.etc.br/api` as the `journal-api` Appl
 
 Every release that CI publishes also builds the image `git.codelab.tec.br/vctrtvfrrr/journal-api:vX.Y.Z`, pushes it, and deploys [`compose.yml`](compose.yml) with that tag. The repository secrets `DATABASE_URL` and `MASTER_PASSWORD_HASH` (with each `$` written as `$$`) become the stack's `.env`, and the user secret `REGISTRY_TOKEN` logs in to the registry. To roll back, re-run the `deploy` job of an earlier release.
 
+A release before Subtasks (contract `0.7.0`) does not know `parent_id`, so deleting a Task there leaves its Subtasks alive. After upgrading again from such a rollback, delete those orphaned Subtasks:
+
+```sql
+WITH RECURSIVE orphans(id) AS (
+  SELECT child.id FROM tasks child JOIN tasks parent ON parent.id = child.parent_id
+  WHERE child.deleted_at IS NULL AND parent.deleted_at IS NOT NULL
+  UNION ALL
+  SELECT tasks.id FROM tasks JOIN orphans ON tasks.parent_id = orphans.id WHERE tasks.deleted_at IS NULL
+)
+UPDATE tasks SET deleted_at = now() WHERE id IN (SELECT id FROM orphans);
+```
+
 ## Releases
 
 Every push to `master` that passes CI can publish a tag `vX.Y.Z` and a Gitea Release. The version comes from the Conventional Commits since the last tag: a breaking change (`!` or a `BREAKING CHANGE:` footer) bumps the minor in 0.x and the major from 1.0.0 on, `feat` bumps the minor, and `fix` and `perf` bump the patch. Other types publish nothing, and commits that do not follow Conventional Commits are ignored with a warning. A `Release-As: X.Y.Z` footer sets the version explicitly; it is the only way to reach 1.0.0. The API version is independent of the contract version, which the release notes state.
