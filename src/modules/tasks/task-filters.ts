@@ -54,10 +54,22 @@ export function taskFilterCondition({
   to,
   statuses,
 }: TaskFilters): SQL | undefined {
-  return and(
-    projectId === undefined ? undefined : eq(tasks.project_id, projectId),
+  const inProject = projectId === undefined ? undefined : eq(tasks.project_id, projectId);
+  const rootMatches = and(
     statuses === undefined ? undefined : inArray(tasks.status, statuses),
     from === undefined ? undefined : periodEndsAfter(tasks.date, tasks.date_precision, from.date),
     to === undefined ? undefined : sql`${tasks.date} <= ${lastMinuteOf(to)}::timestamp`,
   );
+  if (rootMatches === undefined) return inProject;
+
+  return sql`${tasks.id} IN (
+    WITH RECURSIVE matching_trees(id) AS (
+      SELECT ${tasks.id} FROM ${tasks}
+      WHERE ${tasks.parent_id} IS NULL AND ${tasks.deleted_at} IS NULL AND ${and(inProject, rootMatches)}
+      UNION ALL
+      SELECT ${tasks.id} FROM ${tasks} JOIN matching_trees ON ${tasks.parent_id} = matching_trees.id
+      WHERE ${tasks.deleted_at} IS NULL
+    )
+    SELECT id FROM matching_trees
+  )`;
 }

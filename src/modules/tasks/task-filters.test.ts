@@ -115,18 +115,61 @@ describe("GET /tasks filters", () => {
     });
   });
 
-  test("returns a matching Subtask whose parent does not match", async () => {
+  test("leaves out a matching Subtask whose top-level Task does not match", async () => {
     await withServer(async ({ api }) => {
       const c = client(api);
-      const parent = await c.task("Paint the fence", { date: "2026-12-20" });
-      const subtask = await c.task("Buy paint", { parent_id: parent, date: "2026-12-05" });
+      const parent = await c.task("Paint the fence", { date: "2026-12-20", status: "done" });
+      await c.task("Buy paint", { parent_id: parent, date: "2026-12-05", status: "todo" });
 
-      const { data } = await api.GET("/tasks", {
-        params: { query: { from: "2026-12-05", to: "2026-12-05" } },
+      expect(await c.titles("from=2026-12-05&to=2026-12-05")).toEqual([]);
+      expect(await c.titles("status=todo")).toEqual([]);
+    });
+  });
+
+  test("returns a matching top-level Task with its whole tree, whatever the Subtasks' date and status", async () => {
+    await withServer(async ({ api }) => {
+      const c = client(api);
+      const root = await c.task("Paint the fence", { date: "2026-12-05", status: "todo" });
+      const child = await c.task("Buy paint", {
+        parent_id: root,
+        date: "2026-12-01",
+        status: "done",
       });
+      const grandchild = await c.task("Pick color", { parent_id: child });
+      await c.task("Choose shop", { parent_id: grandchild, date: "2030", status: "doing" });
+      await c.task("Other", { date: "2026-12-05", status: "done" });
 
-      expect(data!.map((task) => ({ id: task.id, parent_id: task.parent_id }))).toEqual([
-        { id: subtask, parent_id: parent },
+      expect(await c.titles("from=2026-12-05&to=2026-12-05&status=todo")).toEqual([
+        "Buy paint",
+        "Choose shop",
+        "Paint the fence",
+        "Pick color",
+      ]);
+    });
+  });
+
+  test("never returns a deleted Subtask of a matching tree", async () => {
+    await withServer(async ({ api }) => {
+      const c = client(api);
+      const root = await c.task("Paint the fence", { status: "todo" });
+      const child = await c.task("Buy paint", { parent_id: root });
+      await api.DELETE("/tasks/{id}", { params: { path: { id: child } } });
+
+      expect(await c.titles("status=todo")).toEqual(["Paint the fence"]);
+    });
+  });
+
+  test("filters whole trees by project", async () => {
+    await withServer(async ({ api }) => {
+      const c = client(api);
+      const house = await c.project("House");
+      const root = await c.task("Paint the fence", { project_id: house, status: "todo" });
+      await c.task("Buy paint", { parent_id: root, status: "done" });
+
+      expect(await c.titles(`project=${house}`)).toEqual(["Buy paint", "Paint the fence"]);
+      expect(await c.titles(`project=${house}&status=todo`)).toEqual([
+        "Buy paint",
+        "Paint the fence",
       ]);
     });
   });
