@@ -16,7 +16,7 @@ import {
 import { tasks } from "./tasks.table";
 import { formatPartialDate, parsePartialDate, type StoredDate } from "../../lib/partial-date";
 import { trimWhitespace } from "../../lib/text";
-import { isProjectNotDeleted, projectId, projectNotFound } from "../projects/projects.routes";
+import { isProjectNotDeleted, projectId, projectNotFound } from "../projects/projects";
 import { parseTaskFilters, taskFilterCondition } from "./task-filters";
 import { INBOX_ID } from "../projects/projects.table";
 
@@ -130,7 +130,7 @@ export function taskRoutes(db: BunSQLDatabase) {
             (await parentRejection(tx, id, input.parent_id)) ??
             (await projectRejection(tx, input.project_id, input.parent_id));
           if (rejection) return rejection;
-          return insert(tx, await projectAfterReplace(tx, input));
+          return insert(tx, await effectiveProject(tx, input));
         });
       },
     },
@@ -147,7 +147,7 @@ export function taskRoutes(db: BunSQLDatabase) {
             (await parentRejection(tx, id, input.parent_id)) ??
             (await projectRejection(tx, input.project_id, input.parent_id));
           if (rejection) return rejection;
-          const project_id = await projectAfterReplace(tx, input);
+          const project_id = await effectiveProject(tx, input);
 
           const [row] = await tx
             .insert(tasks)
@@ -224,7 +224,7 @@ export function taskRoutes(db: BunSQLDatabase) {
   };
 }
 
-async function projectAfterReplace(
+async function effectiveProject(
   tx: BunSQLDatabase,
   input: { parent_id: string | null; project_id?: string },
 ) {

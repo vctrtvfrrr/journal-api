@@ -1,4 +1,4 @@
-import { and, asc, DrizzleQueryError, eq, isNull, sql } from "drizzle-orm";
+import { and, DrizzleQueryError, eq, isNull, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { z } from "zod";
 import { readBody } from "../../http/body";
@@ -6,9 +6,8 @@ import { problem } from "../../http/problem";
 import { json, type JsonBody, type Schema } from "../../http/json";
 import { trimWhitespace } from "../../lib/text";
 import { lockTree } from "../tasks/task-tree";
+import { projectId, projectNotFound } from "./projects";
 import { INBOX_ID, INBOX_NAME, PROJECTS_NOT_DELETED_NAME, projects } from "./projects.table";
-
-type Executor = Pick<BunSQLDatabase, "select">;
 
 const projectFields = {
   id: projects.id,
@@ -22,18 +21,6 @@ const projectSchema = z
   .strict();
 
 const projectChangesSchema = projectSchema.partial();
-
-// PostgreSQL returns UUIDs in lowercase, and the Inbox and tree checks compare IDs as strings.
-export const projectId = z.uuidv7().transform((id) => id.toLowerCase());
-
-export async function isProjectNotDeleted(db: Executor, id: string) {
-  const [project] = await db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(and(eq(projects.id, id), isNull(projects.deleted_at)));
-
-  return project !== undefined;
-}
 
 export function projectRoutes(db: BunSQLDatabase) {
   async function findProject(id: string) {
@@ -51,8 +38,7 @@ export function projectRoutes(db: BunSQLDatabase) {
         const rows = await db
           .select(projectFields)
           .from(projects)
-          .where(isNull(projects.deleted_at))
-          .orderBy(asc(projects.created_at), asc(projects.id));
+          .where(isNull(projects.deleted_at));
 
         return json<Schema<"Project">[]>(rows);
       },
@@ -166,8 +152,4 @@ function created(project: JsonBody<Schema<"Project">>) {
     status: 201,
     headers: { location: `/projects/${project.id}` },
   });
-}
-
-export function projectNotFound(id: string) {
-  return problem(404, `Project ${id} does not exist.`);
 }

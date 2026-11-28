@@ -3,7 +3,7 @@ import { z } from "zod";
 import { periodEndsAfter } from "../../db/date-precision";
 import { problem } from "../../http/problem";
 import { lastMinuteOf, parseDateBounds, type StoredDate } from "../../lib/partial-date";
-import { projectId } from "../projects/projects.routes";
+import { projectId } from "../projects/projects";
 import { taskStatus, tasks } from "./tasks.table";
 
 type TaskStatus = (typeof taskStatus.enumValues)[number];

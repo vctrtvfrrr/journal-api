@@ -164,7 +164,11 @@ describe("GET /tasks filters", () => {
         headers: { ...contractVersion, authorization: `Bearer ${token}` },
       });
 
+      await expectContractResponse("GET", "/tasks", response.clone());
       expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        detail: "The status query parameter must be todo, doing or done.",
+      });
     });
   });
 });

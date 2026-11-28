@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { problem } from "../../http/problem";
+import { isProjectNotDeleted } from "../projects/projects";
 
 const MAX_LEVELS = 4;
 
@@ -50,16 +51,14 @@ export async function deleteSubtree(tx: Executor, taskId: string) {
 }
 
 export async function projectRejection(
-  tx: Executor,
+  tx: Executor & Pick<BunSQLDatabase, "select">,
   projectId: string | undefined,
   parentId: string | null,
 ) {
   if (projectId === undefined) return undefined;
 
-  const [project] = await tx.execute(
-    sql`SELECT 1 FROM projects WHERE id = ${projectId} AND deleted_at IS NULL`,
-  );
-  if (!project) return projectRejected(`Project ${projectId} does not exist or was deleted.`);
+  if (!(await isProjectNotDeleted(tx, projectId)))
+    return projectRejected(`Project ${projectId} does not exist or was deleted.`);
 
   if (parentId === null) return undefined;
   const parentProject = await projectOfTask(tx, parentId);
