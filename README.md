@@ -126,3 +126,15 @@ UPDATE tasks SET deleted_at = now() WHERE id IN (SELECT id FROM orphans);
 ## Releases
 
 Every push to `master` that passes CI can publish a tag `vX.Y.Z` and a Gitea Release. The version comes from the Conventional Commits since the last tag: a breaking change (`!` or a `BREAKING CHANGE:` footer) bumps the minor in 0.x and the major from 1.0.0 on, `feat` bumps the minor, and `fix` and `perf` bump the patch. Other types publish nothing, and commits that do not follow Conventional Commits are ignored with a warning. A `Release-As: X.Y.Z` footer sets the version explicitly; it is the only way to reach 1.0.0. The API version is independent of the contract version, which the release notes state.
+
+A release before Projects (contract `0.7.0` or earlier) does not know `project_id`, so a Subtask it creates or moves goes to the Inbox even when its parent is in another project. After upgrading again from such a rollback, put every Subtask back in the project of its top-level Task:
+
+```sql
+WITH RECURSIVE trees(id, root_project_id) AS (
+  SELECT id, project_id FROM tasks WHERE parent_id IS NULL
+  UNION ALL
+  SELECT tasks.id, trees.root_project_id FROM tasks JOIN trees ON tasks.parent_id = trees.id
+)
+UPDATE tasks SET project_id = trees.root_project_id
+FROM trees WHERE tasks.id = trees.id AND tasks.project_id <> trees.root_project_id;
+```

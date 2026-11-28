@@ -2,9 +2,22 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "9476cc90-9d0d-4270-be33-03e7935ef226",
-  "prevIds": ["76bc8a99-fcf2-4cbb-9b38-f767a8c91ccc"],
+  "id": "5e765ae9-bc70-4203-bca3-d634652a7b2d",
+  "prevIds": ["23e8a601-544e-40d4-9ab8-1d89c554bd2b"],
   "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "projects"],
+      "writes": [
+        "s|tbl|public.projects",
+        "n|tbl|public.projects",
+        "e|tbl|public.projects",
+        "n|rel|public.projects",
+        "n|type|public.projects",
+        "n|rel|public.projects_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
     {
       "statementType": "add_column",
       "statementTarget": ["column", "public", "tasks", "project_id"],
@@ -29,7 +42,18 @@
         "n|col|public.tasks.date_precision",
         "e|col|public.tasks.date_precision"
       ],
-      "reads": ["n|tbl|public.tasks", "n|sch|public", "n|enum|public.date_precision"]
+      "reads": ["n|tbl|public.tasks", "n|sch|public", "n|enum|public.note_date_precision"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "projects", "projects_active_name"],
+      "writes": [
+        "s|idx|public.projects_active_name",
+        "n|idx|public.projects_active_name",
+        "e|idx|public.projects_active_name",
+        "n|rel|public.projects_active_name"
+      ],
+      "reads": ["n|tbl|public.projects", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -99,6 +123,95 @@
       "op": "create",
       "row": {
         "schema": "public",
+        "name": "projects",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
         "table": "tasks",
         "name": "project_id",
         "type": "uuid",
@@ -133,7 +246,7 @@
         "schema": "public",
         "table": "tasks",
         "name": "date_precision",
-        "type": "date_precision",
+        "type": "note_date_precision",
         "typeSchema": "public",
         "notNull": false,
         "dimensions": 0,
@@ -141,6 +254,29 @@
         "generated": null,
         "identity": null,
         "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "projects_active_name",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "lower(\"name\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"deleted_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
       }
     },
     {
@@ -180,6 +316,37 @@
         "onUpdate": "NO ACTION",
         "onDelete": "NO ACTION",
         "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "projects_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "projects_name_not_blank",
+        "value": "\"name\" ~ '[^[:space:]]'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "projects",
+        "name": "projects_name_length",
+        "value": "char_length(\"name\") <= 30",
+        "entityType": "checks"
       }
     },
     {

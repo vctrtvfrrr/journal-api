@@ -135,7 +135,7 @@ function opposite(direction: Direction): Direction {
 
 function beyond(direction: Direction, key: TimelineKey): SQL {
   const noteKey = sql`(${notes.date}, ${notes.date_precision}, ${notes.created_at}, ${notes.id})`;
-  const anchorKey = sql`(${key.date}::timestamp, ${key.date_precision}::date_precision, ${key.created_at}::timestamptz, ${key.id}::uuid)`;
+  const anchorKey = sql`(${key.date}::timestamp, ${key.date_precision}::note_date_precision, ${key.created_at}::timestamptz, ${key.id}::uuid)`;
   return direction === "next" ? sql`${noteKey} < ${anchorKey}` : sql`${noteKey} > ${anchorKey}`;
 }
 

@@ -33,7 +33,7 @@ function insertNote(
   return sql`
     INSERT INTO notes (id, notebook_id, content, date, date_precision, created_at, updated_at, deleted_at)
     VALUES (
-      ${note.id}, ${note.notebookId ?? notebookId}, ${note.content ?? `Note ${note.id.slice(-2)}`}, ${note.date}, ${note.precision}::date_precision,
+      ${note.id}, ${note.notebookId ?? notebookId}, ${note.content ?? `Note ${note.id.slice(-2)}`}, ${note.date}, ${note.precision}::note_date_precision,
       ${note.createdAt ?? "2026-01-01T10:00:00Z"}, ${note.createdAt ?? "2026-01-01T10:00:00Z"},
       ${note.deleted ? new Date() : null}
     )
