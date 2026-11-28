@@ -1,0 +1,1 @@
+ALTER TYPE "note_date_precision" RENAME TO "date_precision";

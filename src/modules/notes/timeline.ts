@@ -2,10 +2,12 @@ import { type SQL, type SQLWrapper, and, asc, desc, eq, isNull, sql } from "driz
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { z } from "zod";
 import { problem } from "../../http/problem";
+import { periodEndsAfter } from "../../db/date-precision";
 import {
   formatPartialDate,
   isRealMoment,
   lastMinuteOf,
+  parseDateBounds,
   parsePartialDate,
   type StoredDate,
 } from "../../lib/partial-date";
@@ -48,22 +50,8 @@ export function parseFilters(params: URLSearchParams, notebookId: string): Filte
     return problem(400, "The q query parameter must have 1 to 200 characters.");
   }
 
-  const bounds: { from?: StoredDate; to?: StoredDate } = {};
-  for (const name of ["from", "to"] as const) {
-    const text = params.get(name);
-    if (text === null) continue;
-    const bound = parsePartialDate(text);
-    if (!bound) {
-      return problem(
-        400,
-        `The ${name} query parameter must be a Partial Date that exists, such as 2025-03.`,
-      );
-    }
-    bounds[name] = bound;
-  }
-  if (bounds.from && bounds.to && bounds.from.date > lastMinuteOf(bounds.to)) {
-    return problem(400, "The from query parameter must not start after the end of to.");
-  }
+  const bounds = parseDateBounds(params, "2025-03");
+  if (bounds instanceof Response) return bounds;
 
   const linkParams = new URLSearchParams({ notebook: notebookId });
   for (const name of ["q", "from", "to"]) {
@@ -102,7 +90,7 @@ export async function readTimeline(
       : sql`strpos(${folded(notes.content)}, ${folded(filters.search)}) > 0`,
     filters.from === undefined
       ? undefined
-      : sql`${notes.date} + ('1 ' || ${notes.date_precision})::interval > ${filters.from}::timestamp`,
+      : periodEndsAfter(notes.date, notes.date_precision, filters.from),
   );
   const direction = cursor?.direction ?? "next";
   const anchor = cursor ?? (filters.to && keyAfterLastMinuteOf(filters.to));
@@ -147,7 +135,7 @@ function opposite(direction: Direction): Direction {
 
 function beyond(direction: Direction, key: TimelineKey): SQL {
   const noteKey = sql`(${notes.date}, ${notes.date_precision}, ${notes.created_at}, ${notes.id})`;
-  const anchorKey = sql`(${key.date}::timestamp, ${key.date_precision}::note_date_precision, ${key.created_at}::timestamptz, ${key.id}::uuid)`;
+  const anchorKey = sql`(${key.date}::timestamp, ${key.date_precision}::date_precision, ${key.created_at}::timestamptz, ${key.id}::uuid)`;
   return direction === "next" ? sql`${noteKey} < ${anchorKey}` : sql`${noteKey} > ${anchorKey}`;
 }
 

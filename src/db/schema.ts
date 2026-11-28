@@ -1,3 +1,4 @@
+export * from "./date-precision";
 export * from "../modules/devices/devices.table";
 export * from "../modules/notebooks/notebooks.table";
 export * from "../modules/notes/notes.table";

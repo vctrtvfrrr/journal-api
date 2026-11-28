@@ -1,9 +1,8 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { NOTE_DATE_PRECISIONS, type StoredDate } from "../../lib/partial-date";
+import { check, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { datePrecision } from "../../db/date-precision";
+import type { StoredDate } from "../../lib/partial-date";
 import { notebooks } from "../notebooks/notebooks.table";
-
-export const noteDatePrecision = pgEnum("note_date_precision", NOTE_DATE_PRECISIONS);
 
 export const notes = pgTable(
   "notes",
@@ -14,7 +13,7 @@ export const notes = pgTable(
       .references(() => notebooks.id),
     content: text().notNull(),
     date: timestamp({ mode: "string" }).notNull(),
-    date_precision: noteDatePrecision().notNull(),
+    date_precision: datePrecision().notNull(),
     created_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp({ withTimezone: true }).notNull().defaultNow(),
     deleted_at: timestamp({ withTimezone: true }),

@@ -1,16 +1,18 @@
-export const NOTE_DATE_PRECISIONS = ["year", "month", "day", "hour", "minute"] as const;
+import { problem } from "../http/problem";
 
-export type NoteDatePrecision = (typeof NOTE_DATE_PRECISIONS)[number];
+export const DATE_PRECISIONS = ["year", "month", "day", "hour", "minute"] as const;
+
+export type DatePrecision = (typeof DATE_PRECISIONS)[number];
 
 export interface StoredDate {
   date: string;
-  date_precision: NoteDatePrecision;
+  date_precision: DatePrecision;
 }
 
 // YYYY, YYYY-MM, YYYY-MM-DD, YYYY-MM-DDTHH, or YYYY-MM-DDTHH:MM
 const PARTIAL_DATE = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2})(?::(\d{2}))?)?)?)?$/;
 
-const API_LENGTH: Record<NoteDatePrecision, number> = {
+const API_LENGTH: Record<DatePrecision, number> = {
   year: 4,
   month: 7,
   day: 10,
@@ -35,7 +37,7 @@ export function parsePartialDate(text: string): StoredDate | undefined {
 
   return {
     date: `${year}-${month ?? "01"}-${day ?? "01"} ${hour ?? "00"}:${minute ?? "00"}:00`,
-    date_precision: NOTE_DATE_PRECISIONS[givenParts - 1]!,
+    date_precision: DATE_PRECISIONS[givenParts - 1]!,
   };
 }
 
@@ -107,4 +109,29 @@ function formatMinute(moment: Date) {
     `${pad(moment.getUTCFullYear(), 4)}-${pad(moment.getUTCMonth() + 1)}-${pad(moment.getUTCDate())} ` +
     `${pad(moment.getUTCHours())}:${pad(moment.getUTCMinutes())}:00`
   );
+}
+
+export interface DateBounds {
+  from?: StoredDate;
+  to?: StoredDate;
+}
+
+export function parseDateBounds(params: URLSearchParams, example: string): DateBounds | Response {
+  const bounds: DateBounds = {};
+  for (const name of ["from", "to"] as const) {
+    const text = params.get(name);
+    if (text === null) continue;
+    const bound = parsePartialDate(text);
+    if (!bound) {
+      return problem(
+        400,
+        `The ${name} query parameter must be a Partial Date that exists, such as ${example}.`,
+      );
+    }
+    bounds[name] = bound;
+  }
+  if (bounds.from && bounds.to && bounds.from.date > lastMinuteOf(bounds.to)) {
+    return problem(400, "The from query parameter must not start after the end of to.");
+  }
+  return bounds;
 }
