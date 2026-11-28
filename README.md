@@ -52,9 +52,9 @@ The cookie needs HTTPS and a web client on the same registrable domain as the AP
 | `GET`    | `/tasks/:id` | Returns the task.                                                                                          |
 | `PUT`    | `/tasks/:id` | Creates the task with the client UUID (201) or replaces it (200). Omitted fields return to their defaults. |
 | `PATCH`  | `/tasks/:id` | Changes only the fields in the body.                                                                       |
-| `DELETE` | `/tasks/:id` | Soft-deletes the task. Returns 204.                                                                        |
+| `DELETE` | `/tasks/:id` | Soft-deletes the task and its Subtasks. Returns 204.                                                       |
 
-Request bodies must use `Content-Type: application/json`. The writable task fields are `title`, `description`, `status` (`todo`, `doing`, `done`), and `priority` (1 to 5). `null` means "no value": it clears `description` and is rejected with 400 in any other field. An empty `description` also clears it. An unknown or archived `notebook_id` returns 422. Errors use RFC 9457 problem details (`application/problem+json`).
+Request bodies must use `Content-Type: application/json`. The writable task fields are `title`, `description`, `status` (`todo`, `doing`, `done`), and `priority` (1 to 5), plus `parent_id` to nest a Subtask under another Task, up to four levels deep. A parent that does not exist, would create a cycle, or would pass four levels returns 422. `null` means "no value": it clears `description`, moves the Task to the top level as `parent_id`, and is rejected with 400 in any other field. An empty `description` also clears it. An unknown or archived `notebook_id` returns 422. Errors use RFC 9457 problem details (`application/problem+json`).
 
 | Method   | Path             | Result                                                                         |
 | -------- | ---------------- | ------------------------------------------------------------------------------ |
