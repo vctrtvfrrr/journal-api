@@ -93,6 +93,19 @@ A note has three writable fields, and all are required on `POST` and `PUT`: `not
 
 `GET /notes` requires the `notebook` query parameter. A missing or malformed value returns 400, and an unknown or deleted notebook returns 404. The timeline orders notes by the start of their period, so a coarse note comes at the start of its period: `2026-08-04`, `2026-08`, `2026-05-10T10:30`, `2026-05`, `2026`.
 
+| Method | Path                   | Result                                                                  |
+| ------ | ---------------------- | ----------------------------------------------------------------------- |
+| `GET`  | `/weather/cities`      | Searches cities by name with the Open-Meteo Geocoding API (`q`).        |
+| `GET`  | `/weather/stays`       | Lists the Stays of the City Timeline that overlap `from` and `to`.      |
+| `POST` | `/weather/city-change` | Changes the current city from the next full hour.                       |
+| `GET`  | `/weather/days/:date`  | Returns the weather of every hour of a `YYYY-MM-DD` date or of `today`. |
+
+A day runs from local midnight to the next local midnight in the time zone of the city whose Stay covers that midnight, or in UTC when no Stay covers it, so a daylight saving day has 23 or 25 hours. Weather is stored per UTC hour, and a day holds the UTC hours that start within it: in a time zone with a fractional offset, such as `Asia/Kolkata`, the first hour starts 30 minutes after local midnight, and every hour belongs to exactly one day.
+
+The server runs a weather cycle at startup and one minute past every full hour. A cycle consolidates every hour with a city that ended at least 12 hours ago as Observed Weather from the Open-Meteo Historical Weather API (`ecmwf_ifs` model, at most two weeks per request), then writes the Forecast of the rest of today and of any earlier hour still without weather. Consolidation happens once, and a Forecast never replaces Observed Weather. All Open-Meteo calls use `timezone=GMT`, and precipitation stamped at `H+1` belongs to hour `H`. Every write is an idempotent upsert that only applies while the hour still has the city it was fetched for, so a failed fetch is retried by the next cycle and overlapping cycles converge.
+
+Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free Open-Meteo API is for non-commercial use only, so the deploy must keep this attribution visible.
+
 The OpenAPI 3.1 contract for these endpoints lives in the `journal-spec` repository, checked out as the `spec` submodule: [`spec/openapi.yaml`](spec/openapi.yaml).
 
 ## Run the integration tests

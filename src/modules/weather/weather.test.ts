@@ -256,4 +256,10 @@ test("returns the contract's 500 for the Weather routes when the database fails"
     await expectContractResponse(method, path, response);
     expect(response.status).toBe(500);
   }
+
+  const response = await fetch(new URL("/weather/days/today", server.url), {
+    headers: { ...contractVersion, authorization: "Bearer jrnl_any" },
+  });
+  await expectContractResponse("GET", "/weather/days/{date}", response);
+  expect(response.status).toBe(500);
 });

@@ -1,0 +1,269 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2a151ce6-9aee-4d22-930c-d49ab1f3b08f",
+  "prevIds": ["51891b1c-f5d9-46b0-8739-ceab9a7c5366"],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "weather_hour_status"],
+      "writes": [
+        "s|enum|public.weather_hour_status",
+        "n|enum|public.weather_hour_status",
+        "e|enum|public.weather_hour_status",
+        "n|type|public.weather_hour_status"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "weather_hours"],
+      "writes": [
+        "s|tbl|public.weather_hours",
+        "n|tbl|public.weather_hours",
+        "e|tbl|public.weather_hours",
+        "n|rel|public.weather_hours",
+        "n|type|public.weather_hours",
+        "n|rel|public.weather_hours_pkey"
+      ],
+      "reads": ["n|sch|public", "n|enum|public.weather_hour_status"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "weather_hours"],
+      "writes": [
+        "s|fk|public.weather_hours.weather_hours_city_id_weather_cities_id_fkey",
+        "n|fk|public.weather_hours.weather_hours_city_id_weather_cities_id_fkey",
+        "e|fk|public.weather_hours.weather_hours_city_id_weather_cities_id_fkey",
+        "n|con|public.weather_hours.weather_hours_city_id_weather_cities_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.weather_hours",
+        "n|sch|public",
+        "n|tbl|public.weather_cities",
+        "n|sch|public",
+        "n|col|public.weather_hours.city_id",
+        "n|col|public.weather_cities.id",
+        "e|uniqueness|public.weather_cities.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "weather_hours",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "weather_hour_status",
+        "values": ["forecast", "observed"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "start",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "city_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "status",
+        "type": "weather_hour_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "temperature_c",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "apparent_temperature_c",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "weather_code",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "precipitation_mm",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "precipitation_probability_pct",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "wind_speed_kmh",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "relative_humidity_pct",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "weather_hours_city_id_weather_cities_id_fkey",
+        "nameExplicit": false,
+        "columns": ["city_id"],
+        "schemaTo": "public",
+        "tableTo": "weather_cities",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "weather_hours_pkey",
+        "columns": ["start"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_hours",
+        "name": "weather_hours_start_full_hour",
+        "value": "date_trunc('hour', \"start\", 'UTC') = \"start\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

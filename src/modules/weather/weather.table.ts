@@ -3,7 +3,9 @@ import {
   check,
   doublePrecision,
   integer,
+  pgEnum,
   pgTable,
+  smallint,
   text,
   timestamp,
   uuid,
@@ -41,6 +43,32 @@ export const weatherStays = pgTable(
   (table) => [
     check(
       "weather_stays_start_full_hour",
+      sql`date_trunc('hour', ${table.start}, 'UTC') = ${table.start}`,
+    ),
+  ],
+);
+
+export const weatherHourStatus = pgEnum("weather_hour_status", ["forecast", "observed"]);
+
+export const weatherHours = pgTable(
+  "weather_hours",
+  {
+    start: timestamp({ withTimezone: true }).primaryKey(),
+    city_id: uuid()
+      .notNull()
+      .references(() => weatherCities.id),
+    status: weatherHourStatus().notNull(),
+    temperature_c: doublePrecision(),
+    apparent_temperature_c: doublePrecision(),
+    weather_code: smallint(),
+    precipitation_mm: doublePrecision(),
+    precipitation_probability_pct: smallint(),
+    wind_speed_kmh: doublePrecision(),
+    relative_humidity_pct: smallint(),
+  },
+  (table) => [
+    check(
+      "weather_hours_start_full_hour",
       sql`date_trunc('hour', ${table.start}, 'UTC') = ${table.start}`,
     ),
   ],

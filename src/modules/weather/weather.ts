@@ -7,6 +7,7 @@ import type { Clock } from "../../lib/clock";
 import { trimWhitespace } from "../../lib/text";
 import { type OpenMeteo, OpenMeteoUnavailable } from "./open-meteo";
 import { searchCities } from "./weather-cities";
+import { weatherDay } from "./weather-day";
 import { changeCity, listStays } from "./weather-stays";
 
 export interface WeatherDependencies {
@@ -69,6 +70,14 @@ export function weatherRoutes(db: BunSQLDatabase, { clock, openMeteo }: WeatherD
         return json<Schema<"WeatherStay">[]>(stays);
       },
     },
+    "/weather/days/:date": {
+      async GET(request: Bun.BunRequest<"/weather/days/:date">) {
+        const day = await weatherDay(db, clock, request.params.date);
+        if (!day)
+          return problem(400, "The date must be today or a date that exists, such as 2026-11-30.");
+        return json<Schema<"WeatherDay">>(day);
+      },
+    },
   };
 }
 
@@ -103,5 +112,3 @@ function parseStayBound(value: string) {
   }
   return { sortMs: wholeSecondMs, fraction, upperMs: wholeSecondMs + (fraction ? 1000 : 0) };
 }
-
-export async function runWeatherCycle(_db: BunSQLDatabase, _dependencies: WeatherDependencies) {}

@@ -6,7 +6,7 @@ import { CONTRACT_VERSION } from "../src/http/contract-version";
 import { INBOX_ID } from "../src/modules/projects/projects.table";
 import type { Clock } from "../src/lib/clock";
 import { openMeteoClient } from "../src/modules/weather/open-meteo";
-import { runWeatherCycle } from "../src/modules/weather/weather";
+import { runWeatherCycle } from "../src/modules/weather/weather-cycle";
 import { serve } from "../src/server";
 import { type ContractClient, contractClient } from "./contract";
 import { TEST_PASSWORD } from "./password";
@@ -112,7 +112,7 @@ export async function withPooledServer(run: (server: TestServer) => Promise<void
   try {
     await serveTest(db, pool, run);
   } finally {
-    await pool`TRUNCATE tasks, notes, notebooks, devices, weather_stays, weather_cities`;
+    await pool`TRUNCATE tasks, notes, notebooks, devices, weather_hours, weather_stays, weather_cities`;
     await pool`DELETE FROM projects WHERE id <> ${INBOX_ID}`;
   }
 }

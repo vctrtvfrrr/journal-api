@@ -4,4 +4,9 @@ export * from "../modules/notebooks/notebooks.table";
 export * from "../modules/notes/notes.table";
 export * from "../modules/projects/projects.table";
 export * from "../modules/tasks/tasks.table";
-export { weatherCities, weatherStays } from "../modules/weather/weather.table";
+export {
+  weatherCities,
+  weatherHourStatus,
+  weatherHours,
+  weatherStays,
+} from "../modules/weather/weather.table";
