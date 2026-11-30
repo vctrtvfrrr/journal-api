@@ -2,11 +2,13 @@ import { SQL } from "bun";
 import { afterAll } from "bun:test";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { runMigrations } from "../src/db/migrate";
-import { exercisedResponses, operations, responseKey } from "./contract";
+import { exercisedResponses, implementedOperations, responseKey } from "./contract";
 import { TEST_PASSWORD } from "./password";
 
-// A failing database is provoked once, on GET /tasks; the other operations share the same error handler.
-const UNPROVOKED_STATUSES = ["500"];
+// Legacy operations share the database failure covered by GET /tasks.
+function requiresCoverage(path: string, status: string) {
+  return status !== "500" || path.startsWith("/weather/");
+}
 
 const TEST_DATABASE = "journal_test";
 
@@ -38,9 +40,9 @@ Bun.env.MASTER_PASSWORD_HASH = await Bun.password.hash(TEST_PASSWORD, {
 afterAll(() => {
   if (!Bun.env.CONTRACT_COVERAGE) return;
 
-  const missing = operations().flatMap(({ method, path, operation }) =>
+  const missing = implementedOperations().flatMap(({ method, path, operation }) =>
     Object.keys(operation.responses)
-      .filter((status) => !UNPROVOKED_STATUSES.includes(status))
+      .filter((status) => requiresCoverage(path, status))
       .map((status) => responseKey(method, path, status))
       .filter((key) => !exercisedResponses().has(key)),
   );

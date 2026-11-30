@@ -1,0 +1,295 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "51891b1c-f5d9-46b0-8739-ceab9a7c5366",
+  "prevIds": ["5e765ae9-bc70-4203-bca3-d634652a7b2d"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "weather_cities"],
+      "writes": [
+        "s|tbl|public.weather_cities",
+        "n|tbl|public.weather_cities",
+        "e|tbl|public.weather_cities",
+        "n|rel|public.weather_cities",
+        "n|type|public.weather_cities",
+        "n|rel|public.weather_cities_pkey",
+        "n|rel|public.weather_cities_provider_id_key"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "weather_stays"],
+      "writes": [
+        "s|tbl|public.weather_stays",
+        "n|tbl|public.weather_stays",
+        "e|tbl|public.weather_stays",
+        "n|rel|public.weather_stays",
+        "n|type|public.weather_stays",
+        "n|rel|public.weather_stays_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "weather_stays"],
+      "writes": [
+        "s|fk|public.weather_stays.weather_stays_city_id_weather_cities_id_fkey",
+        "n|fk|public.weather_stays.weather_stays_city_id_weather_cities_id_fkey",
+        "e|fk|public.weather_stays.weather_stays_city_id_weather_cities_id_fkey",
+        "n|con|public.weather_stays.weather_stays_city_id_weather_cities_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.weather_stays",
+        "n|sch|public",
+        "n|tbl|public.weather_cities",
+        "n|sch|public",
+        "n|col|public.weather_stays.city_id",
+        "n|col|public.weather_cities.id",
+        "e|uniqueness|public.weather_cities.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "weather_cities",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "weather_stays",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "provider_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "region",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "country_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "latitude",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "longitude",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "time_zone",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_stays",
+        "name": "start",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_stays",
+        "name": "city_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_stays",
+        "name": "weather_stays_city_id_weather_cities_id_fkey",
+        "nameExplicit": false,
+        "columns": ["city_id"],
+        "schemaTo": "public",
+        "tableTo": "weather_cities",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "weather_cities_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_stays",
+        "name": "weather_stays_pkey",
+        "columns": ["start"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_cities",
+        "name": "weather_cities_provider_id_key",
+        "nameExplicit": false,
+        "columns": ["provider_id"],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "weather_stays",
+        "name": "weather_stays_start_full_hour",
+        "value": "date_trunc('hour', \"start\", 'UTC') = \"start\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

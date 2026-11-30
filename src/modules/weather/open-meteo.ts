@@ -29,7 +29,13 @@ export function openMeteoClient(fetchFn: Fetch = fetch): OpenMeteo {
       if (!response.ok) {
         throw new OpenMeteoUnavailable(`Open-Meteo ${api} answered ${response.status}.`);
       }
-      return response.json();
+      try {
+        return await response.json();
+      } catch (error) {
+        throw new OpenMeteoUnavailable(`Open-Meteo ${api} returned invalid JSON.`, {
+          cause: error,
+        });
+      }
     },
   };
 }

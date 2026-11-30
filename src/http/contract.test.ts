@@ -1,7 +1,7 @@
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { describe, expect, test } from "bun:test";
 import { contractVersion, withServer } from "../../test/api";
-import { expectContractResponse, operations } from "../../test/contract";
+import { expectContractResponse, implementedOperations } from "../../test/contract";
 import { healthRoutes } from "../modules/health/health.routes";
 import { appRoutes } from "../server";
 import { originPolicy } from "./origin";
@@ -13,19 +13,21 @@ function concrete(path: string) {
 }
 
 describe("contract", () => {
-  test("declares exactly the routes the API serves", () => {
+  test("serves the contract routes for implemented operations", () => {
     const db = {} as BunSQLDatabase;
     const routes = { ...healthRoutes(db), ...appRoutes(db, "", originPolicy([])) };
     const served = Object.entries(routes).flatMap(([path, handlers]) =>
       Object.keys(handlers).map((method) => `${method} ${path.replaceAll(/:([^/]+)/g, "{$1}")}`),
     );
-    const declared = operations().map(({ method, path }) => `${method.toUpperCase()} ${path}`);
+    const declared = implementedOperations().map(
+      ({ method, path }) => `${method.toUpperCase()} ${path}`,
+    );
 
     expect(served.toSorted()).toEqual(declared.toSorted());
   });
 
   test.each(
-    operations()
+    implementedOperations()
       .filter(({ operation }) => !operation["x-contract-version-exempt"])
       .map(({ method, path }) => [method.toUpperCase(), path]),
   )("%s %s rejects a request without Contract-Version", async (method, path) => {
@@ -39,7 +41,7 @@ describe("contract", () => {
   });
 
   test.each(
-    operations()
+    implementedOperations()
       .filter(({ operation }) => operation.security?.length !== 0)
       .map(({ method, path }) => [method.toUpperCase(), path]),
   )("%s %s rejects a request without a token", async (method, path) => {
@@ -52,7 +54,7 @@ describe("contract", () => {
   });
 
   test.each(
-    operations()
+    implementedOperations()
       .filter(({ operation }) => operation.requestBody)
       .map(({ method, path }) => [method.toUpperCase(), path]),
   )("%s %s rejects a body that is not JSON", async (method, path) => {

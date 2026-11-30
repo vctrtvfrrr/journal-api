@@ -6,7 +6,7 @@ import {
   TRUSTED_ORIGIN,
   withServer,
 } from "../../test/api";
-import { expectContractResponse, operations } from "../../test/contract";
+import { expectContractResponse, implementedOperations } from "../../test/contract";
 
 const UNTRUSTED_REQUESTS: [string, Record<string, string>][] = [
   ["without Sec-Fetch-Site", {}],
@@ -18,7 +18,7 @@ const UNTRUSTED_REQUESTS: [string, Record<string, string>][] = [
   ["same-site without an Origin", { "sec-fetch-site": "same-site" }],
 ];
 
-const DATA_CHANGING_OPERATIONS = operations()
+const DATA_CHANGING_OPERATIONS = implementedOperations()
   .filter(({ method, operation }) => method !== "get" && operation.security?.length !== 0)
   .map(({ method, path }) => [method.toUpperCase(), path]);
 

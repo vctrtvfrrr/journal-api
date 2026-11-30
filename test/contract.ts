@@ -52,12 +52,19 @@ export function contractClient(baseUrl: string, headers: Record<string, string> 
   return client;
 }
 
-export function operations() {
+function operations() {
   return Object.entries(contract.paths as Record<string, ContractObject>).flatMap(([path, item]) =>
     Object.keys(item)
       .filter((key): key is Method => ["get", "put", "post", "delete", "patch"].includes(key))
       .map((method) => ({ path, method, operation: item[method] as ContractObject })),
   );
+}
+
+// v0.9.0 also declares routes for the next Weather implementation issues.
+const PENDING_OPERATIONS = new Set(["correctWeatherCity", "getWeatherDay"]);
+
+export function implementedOperations() {
+  return operations().filter(({ operation }) => !PENDING_OPERATIONS.has(operation.operationId));
 }
 
 export function exercisedResponses() {

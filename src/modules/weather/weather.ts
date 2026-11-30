@@ -1,14 +1,107 @@
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
+import { z } from "zod";
+import { readBody } from "../../http/body";
+import { json, type Schema } from "../../http/json";
+import { problem } from "../../http/problem";
 import type { Clock } from "../../lib/clock";
-import type { OpenMeteo } from "./open-meteo";
+import { trimWhitespace } from "../../lib/text";
+import { type OpenMeteo, OpenMeteoUnavailable } from "./open-meteo";
+import { searchCities } from "./weather-cities";
+import { changeCity, listStays } from "./weather-stays";
 
 export interface WeatherDependencies {
   clock: Clock;
   openMeteo: OpenMeteo;
 }
 
-export function weatherRoutes(_db: BunSQLDatabase, _dependencies: WeatherDependencies) {
-  return {};
+const cityChange = z.strictObject({ city_id: z.uuidv7() });
+const dateTime = z.iso.datetime({ offset: true });
+
+export function weatherRoutes(db: BunSQLDatabase, { clock, openMeteo }: WeatherDependencies) {
+  return {
+    "/weather/cities": {
+      async GET(request: Request) {
+        const q = trimWhitespace(new URL(request.url).searchParams.get("q") ?? "");
+        if (!q || [...q].length > 100) {
+          return problem(400, "The q query parameter must have 1 to 100 characters.");
+        }
+        try {
+          return json<Schema<"WeatherCity">[]>(await searchCities(db, openMeteo, q));
+        } catch (error) {
+          if (!(error instanceof OpenMeteoUnavailable)) throw error;
+          return problem(503, "The weather provider is unavailable.");
+        }
+      },
+    },
+    "/weather/stays": {
+      async GET(request: Request) {
+        const query = new URL(request.url).searchParams;
+        const from = stayBound(query, "from");
+        if (from instanceof Response) return from;
+        const to = stayBound(query, "to");
+        if (to instanceof Response) return to;
+        if (
+          from &&
+          to &&
+          (from.sortMs > to.sortMs || (from.sortMs === to.sortMs && from.fraction >= to.fraction))
+        ) {
+          return problem(400, "The from query parameter must be before to.");
+        }
+
+        // Stay boundaries are whole hours. Truncate the lower bound and round the upper
+        // bound up so even a fraction of a second past a boundary counts as overlap.
+        const lower = from?.sortMs;
+        const upper = to?.upperMs;
+        return json<Schema<"WeatherStay">[]>(await listStays(db, lower, upper));
+      },
+    },
+    "/weather/city-change": {
+      async POST(request: Request) {
+        const input = await readBody(request, cityChange);
+        if (input instanceof Response) return input;
+
+        const stays = await changeCity(db, clock, input.city_id);
+        if (!stays) {
+          return problem(422, "The city cannot be used.", {
+            errors: [{ pointer: "#/city_id", detail: `City ${input.city_id} does not exist.` }],
+          });
+        }
+        return json<Schema<"WeatherStay">[]>(stays);
+      },
+    },
+  };
+}
+
+function stayBound(query: URLSearchParams, key: "from" | "to") {
+  const value = query.get(key)?.toUpperCase();
+  if (value === undefined) return;
+
+  const bound = parseStayBound(value);
+  if (bound) return bound;
+  return problem(
+    400,
+    `The ${key} query parameter must be a date-time, such as 2026-11-01T00:00:00Z.`,
+  );
+}
+
+function parseStayBound(value: string) {
+  const match = /^(.*T\d{2}:\d{2}:)(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return;
+  const [, minute, second, decimal, offset] = match;
+  const leapSecond = second === "60";
+  const timestamp = minute! + (leapSecond ? "59" : second!) + offset!;
+  if (!dateTime.safeParse(timestamp).success) return;
+
+  const wholeSecondMs = Date.parse(timestamp);
+  const fraction = (decimal ?? "").replace(/0+$/, "");
+  if (leapSecond) {
+    const nextMinute = new Date(wholeSecondMs + 1000);
+    // A positive leap second follows the last UTC minute of a month.
+    if (!nextMinute.toISOString().endsWith("-01T00:00:00.000Z")) return;
+    // Sort it after second 59, but before the next whole-hour Stay boundary.
+    return { sortMs: wholeSecondMs + 999, fraction, upperMs: nextMinute.getTime() };
+  }
+  return { sortMs: wholeSecondMs, fraction, upperMs: wholeSecondMs + (fraction ? 1000 : 0) };
 }
 
 export async function runWeatherCycle(_db: BunSQLDatabase, _dependencies: WeatherDependencies) {}
