@@ -1,0 +1,14 @@
+{
+  "rule": {
+    "allDay": true,
+    "start": "2024-02-29",
+    "end": "2024-03-01",
+    "timeZone": null,
+    "recurrence": ["RRULE:FREQ=YEARLY;COUNT=3"]
+  },
+  "window": {
+    "from": "2024-01-01",
+    "to": "2033-01-01"
+  },
+  "expected": ["2024-02-29", "2028-02-29", "2032-02-29"]
+}

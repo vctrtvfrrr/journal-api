@@ -1,0 +1,14 @@
+{
+  "rule": {
+    "allDay": false,
+    "start": "2026-10-31T05:30:00Z",
+    "end": "2026-10-31T06:30:00Z",
+    "timeZone": "America/New_York",
+    "recurrence": ["RRULE:FREQ=DAILY;COUNT=3"]
+  },
+  "window": {
+    "from": "2026-10-31T00:00:00Z",
+    "to": "2026-11-05T00:00:00Z"
+  },
+  "expected": ["2026-10-31T05:30:00Z", "2026-11-01T05:30:00Z", "2026-11-02T06:30:00Z"]
+}

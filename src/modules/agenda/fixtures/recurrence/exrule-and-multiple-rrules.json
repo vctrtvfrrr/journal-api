@@ -1,0 +1,24 @@
+{
+  "rule": {
+    "allDay": false,
+    "start": "2026-06-01T09:00:00Z",
+    "end": "2026-06-01T10:00:00Z",
+    "timeZone": "UTC",
+    "recurrence": [
+      "RRULE:FREQ=DAILY;COUNT=4",
+      "RRULE:FREQ=WEEKLY;COUNT=2",
+      "EXRULE:FREQ=WEEKLY;BYDAY=WE;COUNT=1",
+      "RDATE:20260603T090000Z"
+    ]
+  },
+  "window": {
+    "from": "2026-06-01T00:00:00Z",
+    "to": "2026-06-09T00:00:00Z"
+  },
+  "expected": [
+    "2026-06-01T09:00:00Z",
+    "2026-06-02T09:00:00Z",
+    "2026-06-04T09:00:00Z",
+    "2026-06-08T09:00:00Z"
+  ]
+}

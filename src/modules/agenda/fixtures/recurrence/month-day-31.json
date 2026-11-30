@@ -1,0 +1,14 @@
+{
+  "rule": {
+    "allDay": false,
+    "start": "2026-01-31T12:00:00Z",
+    "end": "2026-01-31T13:00:00Z",
+    "timeZone": "UTC",
+    "recurrence": ["RRULE:FREQ=MONTHLY;COUNT=3;BYMONTHDAY=31"]
+  },
+  "window": {
+    "from": "2026-01-01T00:00:00Z",
+    "to": "2026-06-01T00:00:00Z"
+  },
+  "expected": ["2026-01-31T12:00:00Z", "2026-03-31T12:00:00Z", "2026-05-31T12:00:00Z"]
+}

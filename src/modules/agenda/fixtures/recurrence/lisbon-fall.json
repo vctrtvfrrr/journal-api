@@ -1,0 +1,14 @@
+{
+  "rule": {
+    "allDay": false,
+    "start": "2026-10-24T22:30:00Z",
+    "end": "2026-10-24T23:30:00Z",
+    "timeZone": "Europe/Lisbon",
+    "recurrence": ["RRULE:FREQ=DAILY;COUNT=2"]
+  },
+  "window": {
+    "from": "2026-10-24T00:00:00Z",
+    "to": "2026-10-26T00:00:00Z"
+  },
+  "expected": ["2026-10-24T22:30:00Z", "2026-10-25T23:30:00Z"]
+}

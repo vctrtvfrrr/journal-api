@@ -1,0 +1,14 @@
+{
+  "rule": {
+    "allDay": true,
+    "start": "2026-06-01",
+    "end": "2026-06-03",
+    "timeZone": null,
+    "recurrence": ["RRULE:FREQ=WEEKLY"]
+  },
+  "window": {
+    "from": "2026-06-02",
+    "to": "2026-06-03"
+  },
+  "expected": ["2026-06-01"]
+}

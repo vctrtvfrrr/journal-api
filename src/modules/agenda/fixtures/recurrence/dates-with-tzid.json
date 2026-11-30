@@ -1,0 +1,18 @@
+{
+  "rule": {
+    "allDay": false,
+    "start": "2026-10-26T13:00:00Z",
+    "end": "2026-10-26T14:00:00Z",
+    "timeZone": "America/New_York",
+    "recurrence": [
+      "RRULE:FREQ=WEEKLY;COUNT=2",
+      "EXDATE;TZID=Europe/Lisbon:20261102T140000",
+      "RDATE:20261103T170000Z,20261103T170000Z"
+    ]
+  },
+  "window": {
+    "from": "2026-10-26T00:00:00Z",
+    "to": "2026-11-05T00:00:00Z"
+  },
+  "expected": ["2026-10-26T13:00:00Z", "2026-11-03T17:00:00Z"]
+}

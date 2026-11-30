@@ -1,0 +1,14 @@
+{
+  "rule": {
+    "allDay": true,
+    "start": "2026-06-01",
+    "end": "2026-06-02",
+    "timeZone": null,
+    "recurrence": ["RDATE;VALUE=DATE:20260605"]
+  },
+  "window": {
+    "from": "2026-06-01",
+    "to": "2026-06-10"
+  },
+  "expected": ["2026-06-01", "2026-06-05"]
+}
