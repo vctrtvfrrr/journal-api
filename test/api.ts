@@ -1,14 +1,16 @@
 import type { SQL } from "bun";
 import { type BunSQLDatabase, drizzle } from "drizzle-orm/bun-sql/postgres";
-import { masterPasswordHash } from "../src/config";
+import { type GoogleCalendarConfig, masterPasswordHash } from "../src/config";
 import { connectDatabase } from "../src/db/client";
 import { CONTRACT_VERSION } from "../src/http/contract-version";
+import { agendaDependencies } from "../src/modules/agenda/connection";
 import { INBOX_ID } from "../src/modules/projects/projects.table";
 import type { Clock } from "../src/lib/clock";
 import { openMeteoClient } from "../src/modules/weather/open-meteo";
 import { runWeatherCycle } from "../src/modules/weather/weather-cycle";
 import { serve } from "../src/server";
 import { type ContractClient, contractClient } from "./contract";
+import { fakeGoogle, type FakeGoogle } from "./google";
 import { TEST_PASSWORD } from "./password";
 
 export interface TestServer {
@@ -22,6 +24,8 @@ export interface TestServer {
   clock: TestClock;
   openMeteo: FakeOpenMeteo;
   runWeatherCycle: () => Promise<void>;
+  google: FakeGoogle;
+  runCalendarSync: () => Promise<void>;
 }
 
 export interface TestClock extends Clock {
@@ -88,13 +92,18 @@ class RollbackTest extends Error {}
  * Runs the test inside a transaction that is always rolled back. The server gets the drizzle
  * transaction, so a transaction opened by a handler becomes a savepoint instead of a COMMIT.
  */
-export async function withServer(run: (server: TestServer) => Promise<void>) {
+type TestServerOptions = { googleConfig?: GoogleCalendarConfig };
+
+export async function withServer(
+  run: (server: TestServer) => Promise<void>,
+  options: TestServerOptions = {},
+) {
   await using pool = connectDatabase().$client;
   using connection = await pool.reserve();
 
   try {
     await drizzle({ client: connection }).transaction(async (tx) => {
-      await serveTest(tx as unknown as BunSQLDatabase, transactionClient(tx), run);
+      await serveTest(tx as unknown as BunSQLDatabase, transactionClient(tx), run, options);
       throw new RollbackTest();
     });
   } catch (error) {
@@ -106,11 +115,14 @@ export async function withServer(run: (server: TestServer) => Promise<void>) {
  * Runs the test against a server with its own connection pool, for requests that must run
  * concurrently. Writes are committed, so the test database is emptied afterwards.
  */
-export async function withPooledServer(run: (server: TestServer) => Promise<void>) {
+export async function withPooledServer(
+  run: (server: TestServer) => Promise<void>,
+  options: TestServerOptions = {},
+) {
   const db = connectDatabase();
   await using pool = db.$client;
   try {
-    await serveTest(db, pool, run);
+    await serveTest(db, pool, run, options);
   } finally {
     await pool`TRUNCATE tasks, notes, notebooks, devices, weather_hours, weather_stays, weather_cities, google_connections, google_oauth_requests, calendars, calendar_events, calendar_event_creations`;
     await pool`DELETE FROM projects WHERE id <> ${INBOX_ID}`;
@@ -122,12 +134,20 @@ function transactionClient(tx: unknown): SQL {
   return (tx as { session: { client: SQL } }).session.client;
 }
 
-async function serveTest(db: BunSQLDatabase, sql: SQL, run: (server: TestServer) => Promise<void>) {
+async function serveTest(
+  db: BunSQLDatabase,
+  sql: SQL,
+  run: (server: TestServer) => Promise<void>,
+  { googleConfig }: TestServerOptions,
+) {
   const clock = testClock();
   const openMeteo = fakeOpenMeteo();
+  const google = fakeGoogle(clock);
+  const agenda = agendaDependencies(clock, googleConfig, google.fetch);
   const weather = { clock, openMeteo: openMeteoClient(openMeteo.fetch) };
   using server = serve(db, {
     ...weather,
+    agenda,
     passwordHash: masterPasswordHash(),
     trustedOrigins: [TRUSTED_ORIGIN],
     hostname: "127.0.0.1",
@@ -166,6 +186,11 @@ async function serveTest(db: BunSQLDatabase, sql: SQL, run: (server: TestServer)
     sql,
     clock,
     openMeteo,
+    google,
+    runCalendarSync: async () => {
+      agenda.sync.request({ force: true });
+      await agenda.sync.idle();
+    },
     runWeatherCycle: () => runWeatherCycle(db, weather),
   });
 }

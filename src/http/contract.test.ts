@@ -2,6 +2,9 @@ import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { describe, expect, test } from "bun:test";
 import { contractVersion, withServer } from "../../test/api";
 import { expectContractResponse, implementedOperations } from "../../test/contract";
+import { systemClock } from "../lib/clock";
+import { callbackRoutes } from "../modules/agenda/callback.routes";
+import { agendaDependencies } from "../modules/agenda/connection";
 import { healthRoutes } from "../modules/health/health.routes";
 import { appRoutes } from "../server";
 import { originPolicy } from "./origin";
@@ -15,7 +18,11 @@ function concrete(path: string) {
 describe("contract", () => {
   test("serves the contract routes for implemented operations", () => {
     const db = {} as BunSQLDatabase;
-    const routes = { ...healthRoutes(db), ...appRoutes(db, "", originPolicy([])) };
+    const routes = {
+      ...healthRoutes(db),
+      ...callbackRoutes(db, agendaDependencies(systemClock)),
+      ...appRoutes(db, "", originPolicy([])),
+    };
     const served = Object.entries(routes).flatMap(([path, handlers]) =>
       Object.keys(handlers).map((method) => `${method} ${path.replaceAll(/:([^/]+)/g, "{$1}")}`),
     );

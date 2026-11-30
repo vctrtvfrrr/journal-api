@@ -61,10 +61,6 @@ function operations() {
 }
 
 const PENDING_AGENDA_OPERATIONS = new Set([
-  "GET /calendar/connection",
-  "DELETE /calendar/connection",
-  "POST /calendar/connection/authorization",
-  "GET /calendar/connection/callback",
   "POST /calendar/sync",
   "GET /calendars",
   "GET /calendar/occurrences",

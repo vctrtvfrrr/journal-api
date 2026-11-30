@@ -4,6 +4,13 @@ import { checkContractVersion, withContractVersion } from "./http/contract-versi
 import { problem } from "./http/problem";
 import { originPolicy, type OriginPolicy } from "./http/origin";
 import { allowedMethods, type Handler, mapHandlers } from "./http/routing";
+import { agendaRoutes } from "./modules/agenda/agenda.routes";
+import { CALLBACK_PATH, callbackRoutes } from "./modules/agenda/callback.routes";
+import {
+  agendaDependencies,
+  type AgendaDependencies,
+  logAgendaError,
+} from "./modules/agenda/connection";
 import { deviceRoutes } from "./modules/devices/devices.routes";
 import { healthRoutes } from "./modules/health/health.routes";
 import { notebookRoutes } from "./modules/notebooks/notebooks.routes";
@@ -21,36 +28,48 @@ export function serve(
     trustedOrigins = [],
     clock = systemClock,
     openMeteo = openMeteoClient(),
+    agenda = agendaDependencies(clock),
     ...options
   }: {
     passwordHash: string;
     trustedOrigins?: readonly string[];
     hostname?: string;
     port?: number;
+    agenda?: AgendaDependencies;
   } & Partial<WeatherDependencies>,
 ) {
   const origins = originPolicy(trustedOrigins);
   const auth = authenticator(db, origins);
-  const routes = appRoutes(db, passwordHash, origins, { clock, openMeteo }, auth);
+  const routes = appRoutes(db, passwordHash, origins, { clock, openMeteo }, auth, agenda);
+  const callback = callbackRoutes(db, agenda);
+  const allRoutes = { ...routes, ...callback };
+  const fallback = withHttpPolicies(
+    auth.guard((request) => {
+      const allowed = allowedMethods(allRoutes, new URL(request.url).pathname);
+      if (!allowed) return problem(404, "The requested resource does not exist.");
+
+      const response = problem(405, `${request.method} is not allowed on this resource.`);
+      response.headers.set("allow", allowed.join(", "));
+      return response;
+    }),
+    origins,
+  );
 
   return Bun.serve({
     ...options,
     routes: {
       ...healthRoutes(db),
+      ...mapHandlers(
+        callback,
+        (handle) => (request, server) =>
+          request.method === "GET" && new URL(request.url).pathname === CALLBACK_PATH
+            ? handle(request, server)
+            : fallback(request, server),
+      ),
       ...mapHandlers(routes, (handle) => withHttpPolicies(handle, origins)),
     },
-    fetch: withHttpPolicies(
-      auth.guard((request) => {
-        const allowed = allowedMethods(routes, new URL(request.url).pathname);
-        if (!allowed) return problem(404, "The requested resource does not exist.");
-
-        const response = problem(405, `${request.method} is not allowed on this resource.`);
-        response.headers.set("allow", allowed.join(", "));
-        return response;
-      }),
-      origins,
-    ),
-    error: (error) => withContractVersion(internalError(error)),
+    fetch: fallback,
+    error: (error) => withContractVersion(internalError(error, true)),
   });
 }
 
@@ -60,6 +79,7 @@ export function appRoutes(
   origins: OriginPolicy,
   weather: WeatherDependencies = { clock: systemClock, openMeteo: openMeteoClient() },
   auth = authenticator(db, origins),
+  agenda = agendaDependencies(weather.clock),
 ) {
   return {
     ...auth.guardAll({
@@ -68,6 +88,7 @@ export function appRoutes(
       ...notebookRoutes(db),
       ...noteRoutes(db),
       ...weatherRoutes(db, weather),
+      ...agendaRoutes(db, agenda, auth),
     }),
     ...deviceRoutes(db, passwordHash, auth, origins),
   };
@@ -87,11 +108,13 @@ async function handleSafely(...[handle, request, server]: [Handler, ...Parameter
   try {
     return await handle(request, server);
   } catch (error) {
-    return internalError(error);
+    const path = new URL(request.url).pathname;
+    return internalError(error, /^\/calendars?(?:\/|$)/.test(path));
   }
 }
 
-function internalError(error: unknown) {
-  console.error(error);
+function internalError(error: unknown, sensitive = false) {
+  if (sensitive) logAgendaError(error, 500);
+  else console.error(error);
   return problem(500, "An unexpected error occurred.");
 }
