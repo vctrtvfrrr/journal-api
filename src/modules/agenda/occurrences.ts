@@ -1,8 +1,9 @@
-import { and, eq, gt, isNotNull, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import type { Schema } from "../../http/json";
 import {
   type CalendarEventRow,
+  type CalendarRow,
   type GoogleConnectionRow,
   calendarEvents,
   calendars,
@@ -14,8 +15,22 @@ import {
   eventPermissions,
   visibleCalendars,
 } from "./google-event";
-import { type CalendarPeriod, type OccurrenceWindow, eventPeriod, firstVisibleDay } from "./period";
-import { encodeVersion } from "./version";
+import {
+  civilDate,
+  eventInstant,
+  eventPeriod,
+  firstVisibleDay,
+  type CalendarPeriod,
+  type OccurrenceWindow,
+} from "./period";
+import {
+  expandSeries,
+  RecurrenceUnsupported,
+  repetitionPeriod,
+  seriesHasStart,
+  type SeriesRule,
+} from "./recurrence";
+import { encodeVersion, projectionHash } from "./version";
 
 export function publishedCalendars() {
   return and(
@@ -133,19 +148,100 @@ export function occurrence(
   };
 }
 
+export function originalOccurrenceStart(event: CalendarEventRow) {
+  if (event.original_start_at) {
+    return Temporal.Instant.fromEpochMilliseconds(event.original_start_at.getTime()).toString();
+  }
+  return event.original_start_date ?? undefined;
+}
+
+export function normalizeOccurrenceStart(input: string | undefined, allDay: boolean | null) {
+  if (allDay !== true && input?.endsWith("Z")) return eventInstant(input)?.toString();
+  if (allDay !== false) return civilDate(input)?.toString();
+}
+
+function seriesRule(event: CalendarEventRow): SeriesRule {
+  const period = eventPeriod(event);
+  if (!period || !event.recurrence) throw new RecurrenceUnsupported();
+  return {
+    allDay: period.all_day,
+    start: period.start,
+    end: period.end,
+    timeZone: period.all_day ? null : period.time_zone,
+    recurrence: event.recurrence,
+  };
+}
+
+function seriesKey(calendarId: string, googleId: string) {
+  return `${calendarId}:${googleId}`;
+}
+
 export async function listOccurrences(
   db: BunSQLDatabase,
   window: OccurrenceWindow,
 ): Promise<Schema<"CalendarOccurrenceList">> {
-  const rows = await readableEvents(
-    db,
-    and(isNull(calendarEvents.recurrence), overlappingEvents(window)),
+  const overlaps = overlappingEvents(window);
+  // Read masters and exceptions from a single snapshot while sync applies updates.
+  const rows = await db
+    .select({ event: calendarEvents, overlaps: sql<boolean>`coalesce(${overlaps}, false)` })
+    .from(calendarEvents)
+    .innerJoin(calendars, eq(calendars.id, calendarEvents.calendar_id))
+    .where(
+      and(
+        publishedCalendars(),
+        or(
+          isNotNull(calendarEvents.series_google_id),
+          and(
+            eq(calendarEvents.cancelled, false),
+            eq(calendarEvents.self_declined, false),
+            or(isNotNull(calendarEvents.recurrence), overlaps),
+          ),
+        ),
+      ),
+    );
+
+  const bySeries = Map.groupBy(rows, ({ event }) =>
+    event.series_google_id === null ? null : seriesKey(event.calendar_id, event.series_google_id),
   );
-  const occurrences = rows.flatMap(({ event }) => {
-    const period = eventPeriod(event);
-    return period ? [occurrence(event, period)] : [];
-  });
-  return { occurrences: orderOccurrences(occurrences, window), incomplete: false };
+  const occurrences: Schema<"CalendarOccurrence">[] = [];
+  let incomplete = false;
+  for (const { event } of bySeries.get(null) ?? []) {
+    if (!event.recurrence) {
+      const period = eventPeriod(event);
+      if (period) occurrences.push(occurrence(event, period));
+      continue;
+    }
+
+    const suppressed = new Set<string>();
+    for (const { event: exception, overlaps } of bySeries.get(
+      seriesKey(event.calendar_id, event.google_id),
+    ) ?? []) {
+      const originalStart = normalizeOccurrenceStart(
+        originalOccurrenceStart(exception),
+        event.all_day,
+      );
+      if (!originalStart) continue;
+      suppressed.add(originalStart);
+      if (!overlaps || exception.cancelled || exception.self_declined) continue;
+      const period = eventPeriod(exception);
+      if (period) occurrences.push(occurrence(exception, period, event.id, originalStart));
+    }
+
+    try {
+      const rule = seriesRule(event);
+      const bounds = rule.allDay
+        ? { from: window.from, to: window.to }
+        : { from: window.start.toISOString(), to: window.end.toISOString() };
+      const generated = expandSeries(rule, bounds)
+        .filter((start) => !suppressed.has(start))
+        .map((start) => occurrence(event, repetitionPeriod(rule, start), event.id, start));
+      for (const item of generated) occurrences.push(item);
+    } catch (error) {
+      if (!(error instanceof RecurrenceUnsupported)) throw error;
+      incomplete = true;
+    }
+  }
+  return { occurrences: orderOccurrences(occurrences, window), incomplete };
 }
 
 export function eventDetail(
@@ -164,14 +260,99 @@ export function eventDetail(
   };
 }
 
+export async function seriesExceptions(db: BunSQLDatabase, master: CalendarEventRow) {
+  return db
+    .select()
+    .from(calendarEvents)
+    .where(
+      and(
+        eq(calendarEvents.calendar_id, master.calendar_id),
+        eq(calendarEvents.series_google_id, master.google_id),
+      ),
+    );
+}
+
+export function seriesPermissions(
+  master: CalendarEventRow,
+  exceptions: CalendarEventRow[],
+  calendar: CalendarRow,
+  account: CalendarAccount,
+) {
+  const permitted =
+    eventPermissions(master, calendar, account).can_edit &&
+    exceptions.every(
+      (event) => event.cancelled || eventPermissions(event, calendar, account).can_edit,
+    );
+  return { can_edit: permitted, can_delete: permitted };
+}
+
+export function seriesDetail(
+  master: CalendarEventRow,
+  exceptions: CalendarEventRow[],
+  calendar: CalendarRow,
+  account: CalendarAccount,
+): Schema<"CalendarSeries"> {
+  return {
+    title: eventTitle(master),
+    description: master.description,
+    location: master.location,
+    version: encodeVersion({ kind: "series", etag: master.etag ?? "" }),
+    ...seriesPermissions(master, exceptions, calendar, account),
+  };
+}
+
+async function recurringEventDetail(
+  db: BunSQLDatabase,
+  row: NonNullable<Awaited<ReturnType<typeof readEvent>>>,
+  originalStart: string,
+) {
+  const master = row.event;
+  const exceptions = await seriesExceptions(db, master);
+  const exception = exceptions.find((event) => originalOccurrenceStart(event) === originalStart);
+  if (exception?.cancelled || exception?.self_declined) return;
+
+  let period: CalendarPeriod | undefined;
+  if (exception) {
+    period = eventPeriod(exception);
+  } else {
+    try {
+      const rule = seriesRule(master);
+      if (seriesHasStart(rule, originalStart)) period = repetitionPeriod(rule, originalStart);
+    } catch (error) {
+      if (!(error instanceof RecurrenceUnsupported)) throw error;
+    }
+  }
+  if (!period) return;
+
+  const account = await calendarAccount(db, row.connection);
+  const event = eventDetail({ ...row, event: exception ?? master }, period, account);
+  return {
+    ...event,
+    event_id: master.id,
+    occurrence_start: originalStart,
+    version: exception
+      ? event.version
+      : encodeVersion({
+          kind: "occurrence",
+          masterEtag: master.etag ?? "",
+          projection: projectionHash(event),
+        }),
+    series: seriesDetail(master, exceptions, row.calendar, account),
+  };
+}
+
 export async function getEventDetail(
   db: BunSQLDatabase,
   id: string,
-  occurrenceStart: string | undefined,
+  occurrenceStart?: string,
 ): Promise<Schema<"CalendarEvent"> | "not_found" | "bad_request"> {
   const row = await readEvent(db, id);
   if (!row) return "not_found";
-  if (row.event.recurrence) return occurrenceStart === undefined ? "bad_request" : "not_found";
+  if (row.event.recurrence) {
+    const originalStart = normalizeOccurrenceStart(occurrenceStart, row.event.all_day);
+    if (!originalStart) return "bad_request";
+    return (await recurringEventDetail(db, row, originalStart)) ?? "not_found";
+  }
   if (occurrenceStart !== undefined) return "bad_request";
 
   const period = eventPeriod(row.event);
