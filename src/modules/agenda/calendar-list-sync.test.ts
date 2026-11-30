@@ -112,6 +112,29 @@ test("hidden and unselected Calendars keep their UUIDs and CalendarList access l
   );
 });
 
+test("a hidden Calendar copy does not count as the first visible import", async () => {
+  await withServer(
+    async (server) => {
+      const { api, google } = server;
+      google.addCalendar({ id: "old", accessRole: "owner", selected: true });
+      await connectGoogle(server);
+      await server.waitForCalendarSync();
+      expect((await api.GET("/calendar/connection")).data?.has_local_snapshot).toBe(true);
+
+      google.updateCalendar("old", { hidden: true });
+      google.addCalendar({ id: "new", accessRole: "owner", selected: true });
+      google.failNext(({ url }) => new URL(url).pathname.endsWith("/new/events"), "network");
+      await server.runCalendarSync();
+      expect((await api.GET("/calendars")).data).toEqual([]);
+      expect((await api.GET("/calendar/connection")).data?.has_local_snapshot).toBe(false);
+
+      await server.runCalendarSync();
+      expect((await api.GET("/calendar/connection")).data?.has_local_snapshot).toBe(true);
+    },
+    { googleConfig: TEST_GOOGLE_CONFIG },
+  );
+});
+
 test("a failed cycle and a revoked grant both preserve the most recent readable copy", async () => {
   await withServer(
     async (server) => {
@@ -143,7 +166,7 @@ test("a failed cycle and a revoked grant both preserve the most recent readable 
         has_local_snapshot: true,
         last_synced_at: previous?.last_synced_at,
       });
-      expect((await api.GET("/calendars")).data).toEqual(calendars);
+      expect((await api.GET("/calendars")).data).toEqual([{ ...calendars![0]!, writable: false }]);
       expect((await api.POST("/calendar/sync")).response.status).toBe(409);
     },
     { googleConfig: TEST_GOOGLE_CONFIG },
@@ -195,6 +218,7 @@ test("a Calendar with reduced access is hidden until its fresh import finishes",
         await entered.promise;
         expect((await api.GET("/calendars")).data).toEqual([]);
         expect((await api.GET(path, { params })).data?.occurrences).toEqual([]);
+        expect((await api.GET("/calendar/connection")).data?.has_local_snapshot).toBe(false);
       } finally {
         response.resolve(Response.json({ items: [item], nextSyncToken: "1" }));
         await cycle;

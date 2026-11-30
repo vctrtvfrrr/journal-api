@@ -36,12 +36,12 @@ import {
   normalizeOccurrenceStart,
   originalOccurrenceStart,
   readEvent,
-  seriesDetail,
+  recurringEventDetail,
   seriesExceptions,
   seriesPermissions,
 } from "./occurrences";
 import { type CalendarPeriod, civilDate, eventInstant, eventPeriod, isTimeZone } from "./period";
-import { decodeVersion, encodeVersion, projectionHash } from "./version";
+import { decodeVersion, projectionHash, type Version } from "./version";
 
 const date = z.string().refine((value) => civilDate(value) !== undefined, "Use a civil date.");
 const instant = z
@@ -378,32 +378,6 @@ function resourceMatches(
   return !values.series_google_id && Boolean(values.recurrence) === Boolean(master.recurrence);
 }
 
-function eventWithSeries(
-  row: EventRecord,
-  event: CalendarEventRow,
-  period: CalendarPeriod,
-  account: CalendarAccount,
-  exceptions: CalendarEventRow[],
-  originalStart: string,
-  generated: boolean,
-): Schema<"CalendarEvent"> {
-  const { calendar, event: master } = row;
-  const detail = eventDetail({ ...row, event }, period, account);
-  return {
-    ...detail,
-    event_id: master.id,
-    occurrence_start: originalStart,
-    series: seriesDetail(master, exceptions, calendar, account),
-    version: generated
-      ? encodeVersion({
-          kind: "occurrence",
-          masterEtag: master.etag ?? "",
-          projection: projectionHash(detail),
-        })
-      : detail.version,
-  };
-}
-
 function availableForWriting(calendar: CalendarRow) {
   return (
     canCreateIn(calendar) && calendar.events_imported_at !== null && !calendar.publish_suspended
@@ -414,13 +388,13 @@ async function resolveResource(
   getAccess: () => ReturnType<typeof getGoogleAccess>,
   row: EventRecord,
   account: CalendarAccount,
-  target: EditTarget,
+  scope: EditTarget["scope"],
+  version: Version | undefined,
   originalStart: string | undefined,
   exceptions: CalendarEventRow[],
-): Promise<(EventResource & OccurrenceIdentity) | WriteFailure> {
+): Promise<CalendarEventRow | WriteFailure> {
   const { event: master, calendar } = row;
-  const version = decodeVersion(target.version);
-  if (target.scope === "series") {
+  if (scope === "series") {
     if (version?.kind !== "series" || version.etag !== master.etag) return EVENT_CONFLICT;
     return seriesPermissions(master, exceptions, calendar, account).can_edit
       ? master
@@ -428,6 +402,7 @@ async function resolveResource(
   }
 
   const exception = exceptions.find((event) => originalOccurrenceStart(event) === originalStart);
+  if (exception && version?.kind === "occurrence") return EVENT_CONFLICT;
   if (exception?.cancelled || exception?.self_declined) return EVENT_NOT_FOUND;
   if (!originalStart || exception) {
     const event = exception ?? master;
@@ -530,32 +505,18 @@ async function publishUpdate(
       const remaining = exceptions.filter(
         (event) => originalOccurrenceStart(event) !== originalStart,
       );
-      return eventWithSeries(
+      return recurringEventDetail(
         { ...row, calendar: current },
-        saved,
         period,
         account,
         [...remaining, saved],
-        originalStart,
-        false,
+        { originalStart, exception: saved },
       );
     }
     const updated = { ...row, calendar: current, event: saved };
-    if (!saved.recurrence) return eventDetail(updated, period, account);
-    const seriesStart = normalizeOccurrenceStart(period.start, period.all_day)!;
-    const exception = exceptions.find((event) => originalOccurrenceStart(event) === seriesStart);
-    const exceptionPeriod = exception && !exception.cancelled && eventPeriod(exception);
-    return exceptionPeriod
-      ? eventWithSeries(
-          updated,
-          exception,
-          exceptionPeriod,
-          account,
-          exceptions,
-          seriesStart,
-          false,
-        )
-      : eventWithSeries(updated, saved, period, account, exceptions, seriesStart, true);
+    return saved.recurrence
+      ? recurringEventDetail(updated, period, account, exceptions)
+      : eventDetail(updated, period, account);
   });
 }
 
@@ -565,6 +526,24 @@ async function missingEvent(db: BunSQLDatabase) {
     .from(googleConnections)
     .where(eq(googleConnections.status, "connected"));
   return connected ? EVENT_NOT_FOUND : CONNECTION_CONFLICT;
+}
+
+async function refreshRecurringTarget(
+  db: BunSQLDatabase,
+  deps: AgendaDependencies,
+  { connection, calendar, event }: EventRecord,
+): Promise<EventRecord | WriteFailure> {
+  await syncCalendarEventsLocked(db, deps, connection, calendar);
+  const latest = await readEvent(db, event.id, false);
+  if (!latest) return missingEvent(db);
+  if (
+    latest.connection.status !== "connected" ||
+    latest.connection.generation !== connection.generation
+  )
+    return CONNECTION_CONFLICT;
+  if (!availableForWriting(latest.calendar)) return EVENT_INELIGIBLE;
+  if (!latest.event.recurrence) return EVENT_CONFLICT;
+  return latest;
 }
 
 async function mutateEvent(
@@ -594,18 +573,12 @@ async function mutateEvent(
     let resource: (EventResource & OccurrenceIdentity) | undefined;
     let remote: GoogleEvent | undefined;
     let exceptions: CalendarEventRow[] = [];
+    const version = decodeVersion(target.version);
     try {
       if (target.scope === "series") {
-        await syncCalendarEventsLocked(db, deps, connection, calendar);
-        row = await readEvent(db, target.id, false);
-        if (!row) return missingEvent(db);
-        if (
-          row.connection.status !== "connected" ||
-          row.connection.generation !== connection.generation
-        )
-          return CONNECTION_CONFLICT;
-        if (!availableForWriting(row.calendar)) return EVENT_INELIGIBLE;
-        if (!row.event.recurrence) return reconcile(EVENT_CONFLICT);
+        const latest = await refreshRecurringTarget(db, deps, row);
+        if ("status" in latest) return latest === EVENT_CONFLICT ? reconcile(latest) : latest;
+        row = latest;
       }
       if (row.event.recurrence) exceptions = await seriesExceptions(db, row.event);
       const account = await calendarAccount(db, row.connection);
@@ -616,12 +589,33 @@ async function mutateEvent(
         getAccess,
         row,
         account,
-        target,
+        target.scope,
+        version,
         originalStart,
         exceptions,
       );
       if ("status" in resolved)
         return resolved === EVENT_INELIGIBLE ? EVENT_INELIGIBLE : reconcile(resolved);
+      if (originalStart && version?.kind === "occurrence") {
+        // Check the exception list after reading the live instance and its ETag.
+        // The instance itself can have the same Agenda fields as a generated Occurrence.
+        const latest = await refreshRecurringTarget(db, deps, row);
+        if ("status" in latest) return latest === EVENT_CONFLICT ? reconcile(latest) : latest;
+        exceptions = await seriesExceptions(db, latest.event);
+        if (
+          latest.event.google_id !== row.event.google_id ||
+          latest.event.etag !== version.masterEtag ||
+          exceptions.some((event) => originalOccurrenceStart(event) === originalStart)
+        )
+          return reconcile(EVENT_CONFLICT);
+        if (
+          latest.calendar.access_role !== row.calendar.access_role ||
+          !eventPermissions(resolved, latest.calendar, await calendarAccount(db, latest.connection))
+            .can_edit
+        )
+          return EVENT_INELIGIBLE;
+        row = latest;
+      }
       resource = resolved;
       const { google, token } = await getAccess();
       if (changes) {

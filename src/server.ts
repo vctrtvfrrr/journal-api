@@ -50,6 +50,7 @@ export function serve(
       return response;
     }),
     origins,
+    true,
   );
 
   return Bun.serve({
@@ -63,7 +64,7 @@ export function serve(
             ? handle(request, server)
             : fallback(request, server),
       ),
-      ...mapHandlers(routes, (handle) => withHttpPolicies(handle, origins)),
+      ...routes,
     },
     fetch: fallback,
     error: (error) => withContractVersion(internalError(error, true)),
@@ -78,35 +79,39 @@ export function appRoutes(
   auth = authenticator(db, origins),
   agenda = agendaDependencies(db, weather.clock),
 ) {
-  return {
+  const routes = {
     ...auth.guardAll({
       ...projectRoutes(db),
       ...taskRoutes(db),
       ...notebookRoutes(db),
       ...noteRoutes(db),
       ...weatherRoutes(db, weather),
-      ...agendaRoutes(db, agenda, auth),
     }),
     ...deviceRoutes(db, passwordHash, auth, origins),
   };
+  return {
+    ...mapHandlers(routes, (handle) => withHttpPolicies(handle, origins)),
+    ...mapHandlers(auth.guardAll(agendaRoutes(db, agenda, auth)), (handle) =>
+      withHttpPolicies(handle, origins, true),
+    ),
+  };
 }
 
-function withHttpPolicies(handle: Handler, origins: OriginPolicy): Handler {
+function withHttpPolicies(handle: Handler, origins: OriginPolicy, sensitive = false): Handler {
   return async (request, server) => {
     const response =
       checkContractVersion(request) ??
       origins.preflight(request) ??
-      (await handleSafely(handle, request, server));
+      (await handleSafely(handle, sensitive, request, server));
     return withContractVersion(origins.withCors(request, response));
   };
 }
 
-async function handleSafely(...[handle, request, server]: [Handler, ...Parameters<Handler>]) {
+async function handleSafely(handle: Handler, sensitive: boolean, ...args: Parameters<Handler>) {
   try {
-    return await handle(request, server);
+    return await handle(...args);
   } catch (error) {
-    const path = new URL(request.url).pathname;
-    return internalError(error, /^\/calendars?(?:\/|$)/.test(path));
+    return internalError(error, sensitive);
   }
 }
 

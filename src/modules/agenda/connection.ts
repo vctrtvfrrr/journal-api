@@ -11,7 +11,7 @@ import {
   googleOAuthRequests,
 } from "./agenda.table";
 import { GOOGLE_SCOPES, GoogleUnavailable, logAgendaError } from "./google-calendar";
-import { visibleCalendars } from "./google-event";
+import { publishedCalendars, visibleCalendars } from "./google-event";
 import { withKeyedLock } from "./keyed-lock";
 import { openSecret, sealSecret } from "./token-cipher";
 
@@ -210,7 +210,7 @@ export async function connectionState(
   const imported = db
     .select({ id: calendars.id })
     .from(calendars)
-    .where(and(sameConnection, isNotNull(calendars.events_imported_at)));
+    .where(and(sameConnection, publishedCalendars()));
   const eligible = db
     .select({ id: calendars.id })
     .from(calendars)

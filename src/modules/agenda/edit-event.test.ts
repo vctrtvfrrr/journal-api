@@ -19,17 +19,17 @@ const event: GoogleEvent = {
 };
 const day = { from: "2026-12-02", to: "2026-12-03", time_zone: "UTC" };
 const eventPath = "/calendar/events/{id}";
-const list = async ({ api }: TestServer) =>
-  (await api.GET("/calendar/occurrences", { params: { query: day } })).data!.occurrences;
+const list = async ({ api }: TestServer, query = day) =>
+  (await api.GET("/calendar/occurrences", { params: { query } })).data!.occurrences;
 const mutations = ({ google }: TestServer) =>
   google.requests.filter(({ method }) => method === "PATCH" || method === "DELETE");
 
-async function importEvent(server: TestServer, remote: GoogleEvent = event) {
+async function importEvent(server: TestServer, remote: GoogleEvent = event, query = day) {
   server.google.addCalendar({ id: "primary", accessRole: "owner", primary: true, selected: true });
   const saved = server.google.putEvent("primary", remote);
   await connectGoogle(server);
   await server.waitForCalendarSync();
-  const [occurrence] = await list(server);
+  const [occurrence] = await list(server, query);
   const params = { path: { id: occurrence!.event_id } };
   const { data } = await server.api.GET(eventPath, {
     params: { ...params, query: { occurrence_start: occurrence!.occurrence_start ?? undefined } },
@@ -154,6 +154,41 @@ test("deleting one Occurrence suppresses it while later Occurrences remain visib
   }, options);
 });
 
+test("a visible owned Event does not need a title to be editable", async () => {
+  await withServer(async (server) => {
+    const { detail } = await importEvent(server, { ...event, summary: undefined });
+    expect(detail).toMatchObject({
+      title: "",
+      description: event.description,
+      can_edit: true,
+      can_delete: true,
+    });
+  }, options);
+});
+
+test("a revoked snapshot keeps Occurrence and series details and disables writing", async () => {
+  await withServer(async (server) => {
+    const { detail, params } = await importEvent(server, master);
+    expect(detail).toMatchObject({ can_edit: true, can_delete: true });
+    expect(detail.series).toMatchObject({ can_edit: true, can_delete: true });
+
+    server.google.revokeGrant();
+    server.clock.advance(3_600_000);
+    await server.runCalendarSync();
+
+    const result = await server.api.GET(eventPath, {
+      params: { ...params, query: { occurrence_start: start } },
+    });
+    expect(result.response.status).toBe(200);
+    expect(result.data).toEqual({
+      ...detail,
+      can_edit: false,
+      can_delete: false,
+      series: { ...detail.series!, can_edit: false, can_delete: false },
+    });
+  }, options);
+});
+
 test("a series edit changes the title and retains the recurrence rule", async () => {
   await withServer(async (server) => {
     const { saved, detail } = await importEvent(server, master);
@@ -167,6 +202,43 @@ test("a series edit changes the title and retains the recurrence rule", async ()
       params: { query: { ...day, to: "2026-12-05" } },
     });
     expect(data!.occurrences.map(({ title }) => title)).toEqual(Array(3).fill("Follow-up"));
+  }, options);
+});
+
+test("a series edit returns the master even when its first start is excluded", async () => {
+  await withServer(async (server) => {
+    const { detail, params } = await importEvent(
+      server,
+      { ...master, recurrence: [...master.recurrence!, "EXDATE:20261202T120000Z"] },
+      { ...day, to: "2026-12-05" },
+    );
+    expect(detail.occurrence_start).toBe("2026-12-03T12:00:00Z");
+
+    const result = await patch(server, detail, { title: "Follow-up" }, seriesQuery(detail));
+    expect(result.response.status).toBe(200);
+    expect(result.data).toMatchObject({
+      event_id: detail.event_id,
+      occurrence_start: null,
+      title: "Follow-up",
+      period: {
+        all_day: false,
+        start: "2026-12-02T12:00:00.000Z",
+        end: "2026-12-02T12:30:00.000Z",
+        time_zone: "UTC",
+      },
+      version: result.data?.series?.version,
+      can_edit: true,
+      can_delete: true,
+    });
+    const excluded = await server.api.GET(eventPath, {
+      params: { ...params, query: { occurrence_start: start } },
+    });
+    expect(excluded.response.status).toBe(404);
+    const occurrence = await server.api.GET(eventPath, {
+      params: { ...params, query: { occurrence_start: detail.occurrence_start! } },
+    });
+    expect(occurrence.data?.title).toBe("Follow-up");
+    expect(occurrence.data?.version).not.toBe(result.data?.version);
   }, options);
 });
 
@@ -221,6 +293,67 @@ test("a change to an ordinary Occurrence's projection on Google returns a confli
     expect(mutations(server)).toEqual([]);
     await server.waitForCalendarSync();
     expect((await list(server))[0]?.title).toBe("Changed on Google");
+  }, options);
+});
+
+test.each(["PATCH", "DELETE"] as const)(
+  "%s rejects a new Google exception with the same displayed details",
+  async (method) => {
+    await withServer(async (server) => {
+      const { detail, params } = await importEvent(server, master);
+      const changed = { ...instance, transparency: "transparent" };
+      const exception = server.google.putEvent("primary", changed);
+      server.google.setInstances("primary", master.id, [exception]);
+
+      const result =
+        method === "PATCH"
+          ? await patch(server, detail, { title: "My edit" }, occurrenceQuery(detail))
+          : await remove(server, detail, occurrenceQuery(detail));
+      expect(result.response.status).toBe(409);
+      expect(result.error?.detail).toBe("The Event changed since it was read.");
+      expect(mutations(server)).toEqual([]);
+      const current = await server.api.GET(eventPath, {
+        params: { ...params, query: { occurrence_start: start } },
+      });
+      expect(current.data!.version).not.toBe(detail.version);
+      expect(current.data).toEqual({ ...detail, version: current.data!.version });
+    }, options);
+  },
+);
+
+test("a new exception created before the provider instance read blocks a generated edit", async () => {
+  await withServer(async (server) => {
+    const { detail } = await importEvent(server, master);
+    const response = Promise.withResolvers<Response>();
+    server.google.failNext(({ url }) => {
+      if (!new URL(url).pathname.endsWith("/instances")) return false;
+      const changed = { ...instance, transparency: "transparent" };
+      const exception = server.google.putEvent("primary", changed);
+      response.resolve(Response.json({ items: [exception] }));
+      return true;
+    }, response.promise);
+
+    const result = await patch(server, detail, { title: "My edit" }, occurrenceQuery(detail));
+    expect(result.response.status).toBe(409);
+    expect(mutations(server)).toEqual([]);
+  }, options);
+});
+
+test("a master change during the provider instance read blocks a generated edit", async () => {
+  await withServer(async (server) => {
+    const { detail } = await importEvent(server, master);
+    const response = Promise.withResolvers<Response>();
+    server.google.failNext(({ url }) => {
+      if (!new URL(url).pathname.endsWith("/instances")) return false;
+      server.google.putEvent("primary", { ...master, summary: "Changed series" });
+      response.resolve(Response.json({ items: [instance] }));
+      return true;
+    }, response.promise);
+
+    const result = await patch(server, detail, { title: "My edit" }, occurrenceQuery(detail));
+    expect(result.response.status).toBe(409);
+    expect(mutations(server)).toEqual([]);
+    expect((await list(server))[0]?.title).toBe("Changed series");
   }, options);
 });
 

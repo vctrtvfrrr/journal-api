@@ -97,6 +97,17 @@ test("sends the incremental list options and recognizes an expired cursor", asyn
   });
 });
 
+test("rejects a repeated empty instance page", async () => {
+  const { client, google } = setup();
+  for (let page = 0; page < 2; page++) {
+    google.failNext(() => true, Response.json({ nextPageToken: "repeated" }));
+  }
+  await expect(
+    client.findInstance("access", "calendar", "series", "2026-12-02T12:00:00Z"),
+  ).rejects.toBeInstanceOf(GoogleUnavailable);
+  expect(google.requests).toHaveLength(2);
+});
+
 test("sends If-Match and recognizes a stale Event version", async () => {
   const { client, google } = setup();
   google.putEvent("calendar", { id: "event", summary: "Before" });

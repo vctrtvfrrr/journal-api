@@ -395,8 +395,9 @@ export function googleCalendarClient(
       return decodeResponse(response, googleEvent);
     },
     async findInstance(token, calendarId, masterId, originalStart) {
+      const seen = new Set<string>();
       let pageToken: string | undefined;
-      do {
+      while (true) {
         const url = endpoint(`${eventsUrl(calendarId, masterId)}/instances`, {
           originalStart,
           showDeleted: "true",
@@ -405,7 +406,10 @@ export function googleCalendarClient(
         const page = await decodeResponse(await calendarRequest(url, token), eventPage);
         if (page.items[0]) return page.items[0];
         pageToken = page.nextPageToken;
-      } while (pageToken);
+        if (!pageToken) return;
+        if (seen.has(pageToken)) throw new GoogleUnavailable("Google repeated an instance page.");
+        seen.add(pageToken);
+      }
     },
     insertEvent(token, calendarId, body) {
       return writeEvent(eventsUrl(calendarId), token, "POST", body);

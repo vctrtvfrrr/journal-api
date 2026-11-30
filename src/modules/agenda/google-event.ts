@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { type CalendarEventRow, type CalendarRow, calendarEvents, calendars } from "./agenda.table";
 
 import type { GoogleEvent } from "./google-calendar";
@@ -21,11 +21,23 @@ export function visibleCalendars() {
   );
 }
 
+export function publishedCalendars() {
+  return and(
+    visibleCalendars(),
+    isNotNull(calendars.events_imported_at),
+    eq(calendars.publish_suspended, false),
+  );
+}
+
 export function canCreateIn(calendar: CalendarRow) {
   return isCalendarVisible(calendar) && WRITABLE_CALENDAR_ROLES.includes(calendar.access_role);
 }
 
-export type CalendarAccount = { email: string; ownedCalendarGoogleIds: ReadonlySet<string> };
+export type CalendarAccount = {
+  connected: boolean;
+  email: string;
+  ownedCalendarGoogleIds: ReadonlySet<string>;
+};
 
 export function eventPermissions(
   event: CalendarEventRow,
@@ -34,6 +46,7 @@ export function eventPermissions(
 ) {
   const organizer = event.organizer_email?.toLowerCase();
   const permitted =
+    account.connected &&
     canCreateIn(calendar) &&
     event.event_type === "default" &&
     !event.has_attendees &&
@@ -124,6 +137,6 @@ export function toEventValues(calendar: CalendarRow, event: GoogleEvent) {
     self_declined: !!event.attendees?.some(
       (attendee) => attendee.self && attendee.responseStatus === "declined",
     ),
-    details_hidden: privateDetails || event.summary === undefined,
+    details_hidden: privateDetails,
   } satisfies CalendarEventValues;
 }

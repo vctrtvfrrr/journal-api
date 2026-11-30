@@ -13,7 +13,7 @@ import {
   type CalendarAccount,
   canCreateIn,
   eventPermissions,
-  visibleCalendars,
+  publishedCalendars,
 } from "./google-event";
 import {
   civilDate,
@@ -32,22 +32,18 @@ import {
 } from "./recurrence";
 import { encodeVersion, projectionHash } from "./version";
 
-export function publishedCalendars() {
-  return and(
-    visibleCalendars(),
-    isNotNull(calendars.events_imported_at),
-    eq(calendars.publish_suspended, false),
-  );
-}
-
 export async function listCalendars(db: BunSQLDatabase): Promise<Schema<"Calendar">[]> {
-  const rows = await db.select().from(calendars).where(publishedCalendars());
-  return rows.map((calendar) => ({
+  const rows = await db
+    .select({ calendar: calendars, status: googleConnections.status })
+    .from(calendars)
+    .innerJoin(googleConnections, eq(googleConnections.id, calendars.connection_id))
+    .where(publishedCalendars());
+  return rows.map(({ calendar, status }) => ({
     id: calendar.id,
     name: calendar.name,
     color: calendar.color,
     primary: calendar.primary,
-    writable: canCreateIn(calendar),
+    writable: status === "connected" && canCreateIn(calendar),
   }));
 }
 
@@ -82,6 +78,7 @@ export async function calendarAccount(
     .from(calendars)
     .where(and(eq(calendars.connection_id, connection.id), eq(calendars.access_role, "owner")));
   return {
+    connected: connection.status === "connected",
     email: connection.account_email,
     ownedCalendarGoogleIds: new Set(owned.map(({ googleId }) => googleId.toLowerCase())),
   };
@@ -246,16 +243,23 @@ export async function listOccurrences(
   return { occurrences: orderOccurrences(occurrences, window), incomplete };
 }
 
-export function eventDetail(
-  row: NonNullable<Awaited<ReturnType<typeof readEvent>>>,
-  period: CalendarPeriod,
-  account: CalendarAccount,
-): Schema<"CalendarEvent"> {
-  const { event, calendar } = row;
+type EventRecord = NonNullable<Awaited<ReturnType<typeof readEvent>>>;
+
+function eventFields(event: CalendarEventRow, period: CalendarPeriod) {
   return {
     ...occurrence(event, period),
     description: event.description,
     html_link: event.html_link,
+  };
+}
+
+export function eventDetail(
+  { event, calendar }: EventRecord,
+  period: CalendarPeriod,
+  account: CalendarAccount,
+): Schema<"CalendarEvent"> {
+  return {
+    ...eventFields(event, period),
     version: encodeVersion({ kind: "event", etag: event.etag ?? "" }),
     ...eventPermissions(event, calendar, account),
     series: null,
@@ -288,7 +292,7 @@ export function seriesPermissions(
   return { can_edit: permitted, can_delete: permitted };
 }
 
-export function seriesDetail(
+function seriesDetail(
   master: CalendarEventRow,
   exceptions: CalendarEventRow[],
   calendar: CalendarRow,
@@ -303,11 +307,42 @@ export function seriesDetail(
   };
 }
 
-async function recurringEventDetail(
-  db: BunSQLDatabase,
-  row: NonNullable<Awaited<ReturnType<typeof readEvent>>>,
-  originalStart: string,
-) {
+export function recurringEventDetail(
+  { event: master, calendar }: EventRecord,
+  period: CalendarPeriod,
+  account: CalendarAccount,
+  exceptions: CalendarEventRow[],
+  instance?: { originalStart: string; exception?: CalendarEventRow },
+): Schema<"CalendarEvent"> {
+  const series = seriesDetail(master, exceptions, calendar, account);
+  const event = instance?.exception ?? master;
+  const fields = eventFields(event, period);
+  if (!instance) {
+    return {
+      ...fields,
+      version: series.version,
+      can_edit: series.can_edit,
+      can_delete: series.can_delete,
+      series,
+    };
+  }
+  return {
+    ...fields,
+    event_id: master.id,
+    occurrence_start: instance.originalStart,
+    version: instance.exception
+      ? encodeVersion({ kind: "event", etag: event.etag ?? "" })
+      : encodeVersion({
+          kind: "occurrence",
+          masterEtag: master.etag ?? "",
+          projection: projectionHash(fields),
+        }),
+    ...eventPermissions(event, calendar, account),
+    series,
+  };
+}
+
+async function readOccurrenceDetail(db: BunSQLDatabase, row: EventRecord, originalStart: string) {
   const master = row.event;
   const exceptions = await seriesExceptions(db, master);
   const exception = exceptions.find((event) => originalOccurrenceStart(event) === originalStart);
@@ -326,21 +361,10 @@ async function recurringEventDetail(
   }
   if (!period) return;
 
-  const account = await calendarAccount(db, row.connection);
-  const event = eventDetail({ ...row, event: exception ?? master }, period, account);
-  return {
-    ...event,
-    event_id: master.id,
-    occurrence_start: originalStart,
-    version: exception
-      ? event.version
-      : encodeVersion({
-          kind: "occurrence",
-          masterEtag: master.etag ?? "",
-          projection: projectionHash(event),
-        }),
-    series: seriesDetail(master, exceptions, row.calendar, account),
-  };
+  return recurringEventDetail(row, period, await calendarAccount(db, row.connection), exceptions, {
+    originalStart,
+    exception,
+  });
 }
 
 export async function getEventDetail(
@@ -353,7 +377,7 @@ export async function getEventDetail(
   if (row.event.recurrence) {
     const originalStart = normalizeOccurrenceStart(occurrenceStart, row.event.all_day);
     if (!originalStart) return "bad_request";
-    return (await recurringEventDetail(db, row, originalStart)) ?? "not_found";
+    return (await readOccurrenceDetail(db, row, originalStart)) ?? "not_found";
   }
   if (occurrenceStart !== undefined) return "bad_request";
 
