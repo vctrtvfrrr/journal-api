@@ -136,6 +136,24 @@ WITH RECURSIVE orphans(id) AS (
 UPDATE tasks SET deleted_at = now() WHERE id IN (SELECT id FROM orphans);
 ```
 
+### Google Calendar
+
+1. Enable the Google Calendar API in Google Cloud.
+2. Create an OAuth client with the **Web application** type.
+3. Register the redirect URI `https://journal.victor.etc.br/api/calendar/connection/callback` on the OAuth client.
+4. Set the OAuth app publishing status to **In production**. Refresh tokens for the Calendar scopes expire after seven days in Testing.
+5. Generate a 32-byte encryption key with `openssl rand -base64 32`.
+6. Add these values to the repository secrets.
+
+| Secret                 | Value                   |
+| ---------------------- | ----------------------- |
+| `GOOGLE_CLIENT_ID`     | OAuth client ID         |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret     |
+| `GOOGLE_REDIRECT_URI`  | Registered redirect URI |
+| `GOOGLE_TOKEN_KEY`     | Base64 encryption key   |
+
+Set all four secrets to enable the Google Connection. Leave all four unset to disable it.
+
 ## Releases
 
 Every push to `master` that passes CI can publish a tag `vX.Y.Z` and a Gitea Release. The version comes from the Conventional Commits since the last tag: a breaking change (`!` or a `BREAKING CHANGE:` footer) bumps the minor in 0.x and the major from 1.0.0 on, `feat` bumps the minor, and `fix` and `perf` bump the patch. Other types publish nothing, and commits that do not follow Conventional Commits are ignored with a warning. A `Release-As: X.Y.Z` footer sets the version explicitly; it is the only way to reach 1.0.0. The API version is independent of the contract version, which the release notes state.

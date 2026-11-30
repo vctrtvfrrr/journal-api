@@ -1,7 +1,7 @@
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { contractVersion, withServer } from "../../test/api";
-import { expectContractResponse, implementedOperations } from "../../test/contract";
+import { expectContractResponse, operations } from "../../test/contract";
 import { systemClock } from "../lib/clock";
 import { callbackRoutes } from "../modules/agenda/callback.routes";
 import { agendaDependencies } from "../modules/agenda/agenda";
@@ -16,6 +16,34 @@ function concrete(path: string) {
 }
 
 describe("contract", () => {
+  const agenda = operations().filter(({ operation }) => operation.tags?.includes("Agenda"));
+
+  test.each(
+    agenda
+      .filter(
+        ({ operation }) => !operation["x-contract-version-exempt"] && "500" in operation.responses,
+      )
+      .map(({ method, path }) => [method.toUpperCase(), path]),
+  )("%s %s redacts unexpected database errors", async (method, path) => {
+    await withServer(async ({ url, login, sql }) => {
+      const { token } = await login();
+      await sql`ALTER TABLE devices RENAME TO unavailable_devices`;
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const response = await fetch(url(concrete(path)), {
+          method,
+          headers: { ...contractVersion, authorization: `Bearer ${token}` },
+        });
+        await expectContractResponse(method, path, response.clone());
+        expect(response.status).toBe(500);
+        expect(await response.json()).toMatchObject({ detail: "An unexpected error occurred." });
+        expect(logged.mock.calls).toEqual([["Error", 500]]);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+  });
+
   test("serves the contract routes for implemented operations", () => {
     const db = {} as BunSQLDatabase;
     const routes = {
@@ -26,15 +54,13 @@ describe("contract", () => {
     const served = Object.entries(routes).flatMap(([path, handlers]) =>
       Object.keys(handlers).map((method) => `${method} ${path.replaceAll(/:([^/]+)/g, "{$1}")}`),
     );
-    const declared = implementedOperations().map(
-      ({ method, path }) => `${method.toUpperCase()} ${path}`,
-    );
+    const declared = operations().map(({ method, path }) => `${method.toUpperCase()} ${path}`);
 
     expect(served.toSorted()).toEqual(declared.toSorted());
   });
 
   test.each(
-    implementedOperations()
+    operations()
       .filter(({ operation }) => !operation["x-contract-version-exempt"])
       .map(({ method, path }) => [method.toUpperCase(), path]),
   )("%s %s rejects a request without Contract-Version", async (method, path) => {
@@ -48,7 +74,7 @@ describe("contract", () => {
   });
 
   test.each(
-    implementedOperations()
+    operations()
       .filter(({ operation }) => operation.security?.length !== 0)
       .map(({ method, path }) => [method.toUpperCase(), path]),
   )("%s %s rejects a request without a token", async (method, path) => {
@@ -61,7 +87,7 @@ describe("contract", () => {
   });
 
   test.each(
-    implementedOperations()
+    operations()
       .filter(({ operation }) => operation.requestBody)
       .map(({ method, path }) => [method.toUpperCase(), path]),
   )("%s %s rejects a body that is not JSON", async (method, path) => {

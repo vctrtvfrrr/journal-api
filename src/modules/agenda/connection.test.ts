@@ -304,6 +304,30 @@ test("disconnect removes the local copy and pending authorization even when revo
   });
 });
 
+test("the public callback redacts an OAuth state database failure", async () => {
+  await withGoogle(async (server) => {
+    const { state, binding } = await authorize(server);
+    await server.sql`ALTER TABLE google_oauth_requests RENAME TO unavailable_oauth_requests`;
+    const logged = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const url = server.url("/calendar/connection/callback");
+      url.searchParams.set("state", state);
+      url.searchParams.set("code", "secret-code");
+      const response = await fetch(url, {
+        redirect: "manual",
+        headers: { cookie: binding },
+      });
+      await expectContractResponse("GET", "/calendar/connection/callback", response.clone());
+      expect(response.status).toBe(500);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(logged.mock.calls).toEqual([["Error", 500]]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
 test("redacts callback errors and guarded Agenda database errors", async () => {
   await withGoogle(async (server) => {
     const { state, binding } = await authorize(server);

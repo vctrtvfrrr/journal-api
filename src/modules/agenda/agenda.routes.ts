@@ -13,7 +13,32 @@ import {
   startAuthorization,
 } from "./connection";
 
-import { createEvent, eventCreationInput } from "./event-writes";
+import {
+  createEvent,
+  deleteEvent,
+  eventChangesInput,
+  eventCreationInput,
+  updateEvent,
+} from "./event-writes";
+
+const editQuery = z.object({
+  scope: z.enum(["occurrence", "series"]).optional(),
+  occurrence_start: z.string().optional(),
+  version: z.string().min(1).max(256),
+});
+
+function editTarget(eventId: string | undefined, url: string) {
+  const id = z.uuidv7().safeParse(eventId);
+  if (!id.success) return problem(400, "The Event ID must be a UUIDv7.");
+  const parsed = editQuery.safeParse(Object.fromEntries(new URL(url).searchParams));
+  if (!parsed.success) return problem(400, "Provide a valid scope and version.");
+  const { scope, occurrence_start: occurrenceStart, version } = parsed.data;
+  if (scope === "occurrence" && occurrenceStart === undefined)
+    return problem(400, "The occurrence_start query parameter is required with scope=occurrence.");
+  if (scope !== "occurrence" && occurrenceStart !== undefined)
+    return problem(400, "The occurrence_start query parameter requires scope=occurrence.");
+  return { id: id.data, scope, occurrenceStart, version };
+}
 import { getEventDetail, listCalendars, listOccurrences } from "./occurrences";
 import { occurrenceWindow } from "./period";
 
@@ -53,6 +78,24 @@ export function agendaRoutes(
       },
     },
     "/calendar/events/:id": {
+      DELETE: async (request) => {
+        const target = editTarget(request.params.id, request.url);
+        if (target instanceof Response) return target;
+        const failure = await deleteEvent(db, deps, target);
+        return failure
+          ? problem(failure.status, failure.detail)
+          : new Response(null, { status: 204 });
+      },
+      PATCH: async (request) => {
+        const changes = await readBody(request, eventChangesInput);
+        if (changes instanceof Response) return changes;
+        const target = editTarget(request.params.id, request.url);
+        if (target instanceof Response) return target;
+        if (target.scope === "series" && changes.period)
+          return problem(400, "The period cannot be changed with scope=series.");
+        const result = await updateEvent(db, deps, target, changes);
+        return "status" in result ? problem(result.status, result.detail) : Response.json(result);
+      },
       GET: async (request) => {
         const id = z.uuidv7().safeParse(request.params.id);
         if (!id.success) return problem(400, "The Event ID must be a UUIDv7.");

@@ -4,6 +4,8 @@ import * as z from "zod";
 import type { Schema } from "../../http/json";
 import type { AgendaDependencies } from "./agenda";
 import {
+  type CalendarEventRow,
+  type CalendarRow,
   type GoogleConnectionRow,
   calendarEventCreations,
   calendarEvents,
@@ -16,7 +18,7 @@ import {
   lockGoogleConnection,
   markGoogleGrantRevoked,
 } from "./connection";
-import { upsertCalendarEvents } from "./events-sync";
+import { syncCalendarEventsLocked, upsertCalendarEvents } from "./events-sync";
 import {
   GoogleGrantRevoked,
   GoogleRejected,
@@ -24,10 +26,22 @@ import {
   type GoogleEvent,
   logAgendaError,
 } from "./google-calendar";
-import { canCreateIn, toEventValues } from "./google-event";
+import { type CalendarAccount, canCreateIn, eventPermissions, toEventValues } from "./google-event";
 import { withKeyedLock } from "./keyed-lock";
-import { calendarAccount, eventDetail, getEventDetail } from "./occurrences";
+import {
+  calendarAccount,
+  eventDetail,
+  eventTitle,
+  getEventDetail,
+  normalizeOccurrenceStart,
+  originalOccurrenceStart,
+  readEvent,
+  seriesDetail,
+  seriesExceptions,
+  seriesPermissions,
+} from "./occurrences";
 import { type CalendarPeriod, civilDate, eventInstant, eventPeriod, isTimeZone } from "./period";
+import { decodeVersion, encodeVersion, projectionHash } from "./version";
 
 const date = z.string().refine((value) => civilDate(value) !== undefined, "Use a civil date.");
 const instant = z
@@ -61,16 +75,35 @@ function eventText(maxLength: number) {
   });
 }
 
-export const eventCreationInput = z.strictObject({
-  idempotency_key: z.uuidv7(),
-  calendar_id: z.uuidv7(),
+const editableText = {
   title: eventText(1024).refine((value) => value.length > 0, "Provide a title."),
   description: eventText(8192).nullish(),
   location: eventText(1024).nullish(),
+};
+
+export const eventCreationInput = z.strictObject({
+  idempotency_key: z.uuidv7(),
+  calendar_id: z.uuidv7(),
+  ...editableText,
   period: eventPeriodInput,
 });
 
-export type WriteFailure = { status: 404 | 409 | 503; detail: string };
+export const eventChangesInput = z
+  .strictObject({
+    ...editableText,
+    title: editableText.title.optional(),
+    period: eventPeriodInput.optional(),
+  })
+  .refine((changes) => Object.keys(changes).length > 0, "Provide at least one change.");
+
+export type WriteFailure = { status: 400 | 404 | 409 | 503; detail: string };
+
+export type EditTarget = {
+  id: string;
+  scope?: "occurrence" | "series";
+  occurrenceStart?: string;
+  version: string;
+};
 
 const CONNECTION_CONFLICT = {
   status: 409,
@@ -293,4 +326,365 @@ export async function createEvent(
       return unavailable();
     }
   });
+}
+
+const EVENT_NOT_FOUND = {
+  status: 404,
+  detail: "The Event or Occurrence was not found.",
+} as const;
+
+const EVENT_CONFLICT = {
+  status: 409,
+  detail: "The Event changed since it was read.",
+} as const;
+
+const EVENT_INELIGIBLE = {
+  status: 409,
+  detail: "The Event cannot be edited from the Journal.",
+} as const;
+
+const INVALID_SCOPE = {
+  status: 400,
+  detail: "The scope or occurrence_start is invalid for this Event.",
+} as const;
+
+function googleChanges({ title, location, description, period }: Schema<"CalendarEventChanges">) {
+  const text = { summary: title, location, description };
+  if (!period) return text;
+  const { start, end } = toGooglePeriod(period);
+  // Google merges nested PATCH fields, so clear the other form of the period.
+  const clear = period.all_day ? { dateTime: null, timeZone: null } : { date: null };
+  return { ...text, start: { ...clear, ...start }, end: { ...clear, ...end } };
+}
+
+type EventRecord = NonNullable<Awaited<ReturnType<typeof readEvent>>>;
+type EventResource = Pick<CalendarEventRow, "google_id" | "etag">;
+type OccurrenceIdentity = Pick<
+  CalendarEventRow,
+  "series_google_id" | "original_start_date" | "original_start_at"
+>;
+
+function resourceMatches(
+  values: ReturnType<typeof toEventValues>,
+  master: CalendarEventRow,
+  originalStart?: string,
+) {
+  if (originalStart !== undefined) {
+    return (
+      values.series_google_id === master.google_id &&
+      originalOccurrenceStart(values) === originalStart
+    );
+  }
+  return !values.series_google_id && Boolean(values.recurrence) === Boolean(master.recurrence);
+}
+
+function eventWithSeries(
+  row: EventRecord,
+  event: CalendarEventRow,
+  period: CalendarPeriod,
+  account: CalendarAccount,
+  exceptions: CalendarEventRow[],
+  originalStart: string,
+  generated: boolean,
+): Schema<"CalendarEvent"> {
+  const { calendar, event: master } = row;
+  const detail = eventDetail({ ...row, event }, period, account);
+  return {
+    ...detail,
+    event_id: master.id,
+    occurrence_start: originalStart,
+    series: seriesDetail(master, exceptions, calendar, account),
+    version: generated
+      ? encodeVersion({
+          kind: "occurrence",
+          masterEtag: master.etag ?? "",
+          projection: projectionHash(detail),
+        })
+      : detail.version,
+  };
+}
+
+function availableForWriting(calendar: CalendarRow) {
+  return (
+    canCreateIn(calendar) && calendar.events_imported_at !== null && !calendar.publish_suspended
+  );
+}
+
+async function resolveResource(
+  getAccess: () => ReturnType<typeof getGoogleAccess>,
+  row: EventRecord,
+  account: CalendarAccount,
+  target: EditTarget,
+  originalStart: string | undefined,
+  exceptions: CalendarEventRow[],
+): Promise<(EventResource & OccurrenceIdentity) | WriteFailure> {
+  const { event: master, calendar } = row;
+  const version = decodeVersion(target.version);
+  if (target.scope === "series") {
+    if (version?.kind !== "series" || version.etag !== master.etag) return EVENT_CONFLICT;
+    return seriesPermissions(master, exceptions, calendar, account).can_edit
+      ? master
+      : EVENT_INELIGIBLE;
+  }
+
+  const exception = exceptions.find((event) => originalOccurrenceStart(event) === originalStart);
+  if (exception?.cancelled || exception?.self_declined) return EVENT_NOT_FOUND;
+  if (!originalStart || exception) {
+    const event = exception ?? master;
+    if (version?.kind !== "event" || version.etag !== event.etag) return EVENT_CONFLICT;
+    return eventPermissions(event, calendar, account).can_edit ? event : EVENT_INELIGIBLE;
+  }
+  if (version?.kind !== "occurrence" || version.masterEtag !== master.etag) return EVENT_CONFLICT;
+  if (!eventPermissions(master, calendar, account).can_edit) return EVENT_INELIGIBLE;
+
+  const { google, token } = await getAccess();
+  const freshMaster = await google.getEvent(token, calendar.google_id, master.google_id);
+  if (freshMaster.id !== master.google_id || freshMaster.etag !== version.masterEtag)
+    return EVENT_CONFLICT;
+  if (
+    !eventPermissions({ ...master, ...toEventValues(calendar, freshMaster) }, calendar, account)
+      .can_edit
+  )
+    return EVENT_INELIGIBLE;
+
+  const instance = await google.findInstance(
+    token,
+    calendar.google_id,
+    master.google_id,
+    originalStart,
+  );
+  if (!instance || instance.status === "cancelled") return EVENT_NOT_FOUND;
+  const values = toEventValues(calendar, instance);
+  const candidate = { ...master, ...values };
+  const period = eventPeriod(candidate);
+  if (!resourceMatches(values, master, originalStart) || !period) return EVENT_CONFLICT;
+  if (projectionHash({ ...candidate, title: eventTitle(candidate), period }) !== version.projection)
+    return EVENT_CONFLICT;
+  return eventPermissions(candidate, calendar, account).can_edit ? candidate : EVENT_INELIGIBLE;
+}
+
+async function publishCancellation(
+  db: BunSQLDatabase,
+  { calendar, connection, event: master }: EventRecord,
+  resource: EventResource & OccurrenceIdentity,
+) {
+  return db.transaction(async (tx) => {
+    if (!(await lockGoogleConnection(tx, connection))) return false;
+    const current = await writableCalendar(tx, connection, calendar.id);
+    if (!current || !availableForWriting(current)) return false;
+    if (resource.series_google_id) {
+      await upsertCalendarEvents(tx, [
+        {
+          calendar_id: calendar.id,
+          google_id: resource.google_id,
+          series_google_id: resource.series_google_id,
+          original_start_at: resource.original_start_at,
+          original_start_date: resource.original_start_date,
+          cancelled: true,
+          write_confirmed: true,
+        },
+      ]);
+    } else {
+      await tx
+        .delete(calendarEvents)
+        .where(
+          and(
+            eq(calendarEvents.calendar_id, calendar.id),
+            eq(calendarEvents.series_google_id, master.google_id),
+          ),
+        );
+      // Keep the cancellation so a stale Google list cannot restore the Event.
+      await tx
+        .update(calendarEvents)
+        .set({ cancelled: true, write_confirmed: true })
+        .where(eq(calendarEvents.id, master.id));
+    }
+    return true;
+  });
+}
+
+async function publishUpdate(
+  db: BunSQLDatabase,
+  row: EventRecord,
+  resource: EventResource,
+  remote: GoogleEvent,
+  originalStart: string | undefined,
+  exceptions: CalendarEventRow[],
+) {
+  if (remote.id !== resource.google_id || !remote.etag) return;
+  const { calendar, connection, event: master } = row;
+  return db.transaction(async (tx) => {
+    if (!(await lockGoogleConnection(tx, connection))) return;
+    const current = await writableCalendar(tx, connection, calendar.id);
+    if (!current || !availableForWriting(current)) return;
+
+    const values = toEventValues(current, remote);
+    const id = originalStart ? Bun.randomUUIDv7() : master.id;
+    const saved = { ...master, ...values, id, write_confirmed: true };
+    const period = eventPeriod(saved);
+    if (values.cancelled || !period || !resourceMatches(values, master, originalStart)) return;
+    await upsertCalendarEvents(tx, [saved]);
+
+    const account = await calendarAccount(tx, connection);
+    if (originalStart) {
+      const remaining = exceptions.filter(
+        (event) => originalOccurrenceStart(event) !== originalStart,
+      );
+      return eventWithSeries(
+        { ...row, calendar: current },
+        saved,
+        period,
+        account,
+        [...remaining, saved],
+        originalStart,
+        false,
+      );
+    }
+    const updated = { ...row, calendar: current, event: saved };
+    if (!saved.recurrence) return eventDetail(updated, period, account);
+    const seriesStart = normalizeOccurrenceStart(period.start, period.all_day)!;
+    const exception = exceptions.find((event) => originalOccurrenceStart(event) === seriesStart);
+    const exceptionPeriod = exception && !exception.cancelled && eventPeriod(exception);
+    return exceptionPeriod
+      ? eventWithSeries(
+          updated,
+          exception,
+          exceptionPeriod,
+          account,
+          exceptions,
+          seriesStart,
+          false,
+        )
+      : eventWithSeries(updated, saved, period, account, exceptions, seriesStart, true);
+  });
+}
+
+async function missingEvent(db: BunSQLDatabase) {
+  const [connected] = await db
+    .select({ id: googleConnections.id })
+    .from(googleConnections)
+    .where(eq(googleConnections.status, "connected"));
+  return connected ? EVENT_NOT_FOUND : CONNECTION_CONFLICT;
+}
+
+async function mutateEvent(
+  db: BunSQLDatabase,
+  deps: AgendaDependencies,
+  target: EditTarget,
+  changes?: Schema<"CalendarEventChanges">,
+): Promise<Schema<"CalendarEvent"> | WriteFailure | undefined> {
+  if (!deps.google) return CONNECTION_CONFLICT;
+  const initial = await readEvent(db, target.id, false);
+  if (!initial) return missingEvent(db);
+
+  return withKeyedLock(initial.calendar.id, async () => {
+    let row = await readEvent(db, target.id, false);
+    if (!row) return missingEvent(db);
+    const { calendar, connection } = row;
+    if (connection.status !== "connected") return CONNECTION_CONFLICT;
+    if (Boolean(target.scope) !== Boolean(row.event.recurrence)) return INVALID_SCOPE;
+    const originalStart = normalizeOccurrenceStart(target.occurrenceStart, row.event.all_day);
+    if (target.scope === "occurrence" && !originalStart) return INVALID_SCOPE;
+    if (!availableForWriting(calendar)) return EVENT_INELIGIBLE;
+
+    const reconcile = (failure: WriteFailure) => {
+      deps.sync.request({ force: true });
+      return failure;
+    };
+    let resource: (EventResource & OccurrenceIdentity) | undefined;
+    let remote: GoogleEvent | undefined;
+    let exceptions: CalendarEventRow[] = [];
+    try {
+      if (target.scope === "series") {
+        await syncCalendarEventsLocked(db, deps, connection, calendar);
+        row = await readEvent(db, target.id, false);
+        if (!row) return missingEvent(db);
+        if (
+          row.connection.status !== "connected" ||
+          row.connection.generation !== connection.generation
+        )
+          return CONNECTION_CONFLICT;
+        if (!availableForWriting(row.calendar)) return EVENT_INELIGIBLE;
+        if (!row.event.recurrence) return reconcile(EVENT_CONFLICT);
+      }
+      if (row.event.recurrence) exceptions = await seriesExceptions(db, row.event);
+      const account = await calendarAccount(db, row.connection);
+      const activeConnection = row.connection;
+      let access: ReturnType<typeof getGoogleAccess> | undefined;
+      const getAccess = () => (access ??= getGoogleAccess(deps, activeConnection));
+      const resolved = await resolveResource(
+        getAccess,
+        row,
+        account,
+        target,
+        originalStart,
+        exceptions,
+      );
+      if ("status" in resolved)
+        return resolved === EVENT_INELIGIBLE ? EVENT_INELIGIBLE : reconcile(resolved);
+      resource = resolved;
+      const { google, token } = await getAccess();
+      if (changes) {
+        remote = await google.patchEvent(
+          token,
+          calendar.google_id,
+          resource.google_id,
+          googleChanges(changes),
+          resource.etag!,
+        );
+      } else {
+        await google.deleteEvent(token, calendar.google_id, resource.google_id, resource.etag!);
+      }
+    } catch (error) {
+      if (error instanceof GoogleGrantRevoked) {
+        await markGoogleGrantRevoked(db, deps, connection);
+        return CONNECTION_CONFLICT;
+      }
+      if (error instanceof GoogleRejected) {
+        if (error.status === 412 || error.status === 409) return reconcile(EVENT_CONFLICT);
+        if (error.status === 403) return reconcile(EVENT_INELIGIBLE);
+        if (resource && row) {
+          try {
+            await publishCancellation(db, row, resource);
+          } catch (error) {
+            logAgendaError(error, 503);
+          }
+        }
+        return reconcile(EVENT_NOT_FOUND);
+      }
+      if (error instanceof GoogleUnavailable) return reconcile(PROVIDER_UNAVAILABLE);
+      throw error;
+    }
+
+    try {
+      if (remote) {
+        const confirmed = await publishUpdate(db, row, resource, remote, originalStart, exceptions);
+        return confirmed ?? reconcile(PROVIDER_UNAVAILABLE);
+      }
+      return (await publishCancellation(db, row, resource))
+        ? undefined
+        : reconcile(PROVIDER_UNAVAILABLE);
+    } catch (error) {
+      logAgendaError(error, 503);
+      return reconcile(PROVIDER_UNAVAILABLE);
+    }
+  });
+}
+
+export async function updateEvent(
+  db: BunSQLDatabase,
+  deps: AgendaDependencies,
+  target: EditTarget,
+  changes: Schema<"CalendarEventChanges">,
+): Promise<Schema<"CalendarEvent"> | WriteFailure> {
+  return (await mutateEvent(db, deps, target, changes)) ?? PROVIDER_UNAVAILABLE;
+}
+
+export async function deleteEvent(
+  db: BunSQLDatabase,
+  deps: AgendaDependencies,
+  target: EditTarget,
+): Promise<WriteFailure | undefined> {
+  const result = await mutateEvent(db, deps, target);
+  return result && "status" in result ? result : undefined;
 }

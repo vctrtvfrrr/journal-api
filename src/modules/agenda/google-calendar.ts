@@ -120,7 +120,15 @@ export type GoogleTokens = GoogleAccessToken & {
   identity: GoogleIdentity;
 };
 
-type EventBody = Partial<Omit<GoogleEvent, "etag">>;
+type EventTimePatch = { date?: string | null; dateTime?: string | null; timeZone?: string | null };
+type EventBody = Partial<
+  Omit<GoogleEvent, "etag" | "description" | "location" | "start" | "end">
+> & {
+  description?: string | null;
+  location?: string | null;
+  start?: EventTimePatch;
+  end?: EventTimePatch;
+};
 type EventListOptions = { syncToken?: string; pageToken?: string };
 
 export interface GoogleCalendarClient {

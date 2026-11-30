@@ -2,12 +2,15 @@ import { SQL } from "bun";
 import { afterAll } from "bun:test";
 import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { runMigrations } from "../src/db/migrate";
-import { exercisedResponses, implementedOperations, responseKey } from "./contract";
+import { exercisedResponses, operations, responseKey } from "./contract";
 import { TEST_PASSWORD } from "./password";
 
 // Legacy operations share the database failure covered by GET /tasks.
-function requiresCoverage(path: string, status: string) {
-  return status !== "500" || path.startsWith("/weather/");
+function requiresCoverage(
+  { path, operation }: ReturnType<typeof operations>[number],
+  status: string,
+) {
+  return status !== "500" || path.startsWith("/weather/") || operation.tags?.includes("Agenda");
 }
 
 const TEST_DATABASE = "journal_test";
@@ -40,10 +43,10 @@ Bun.env.MASTER_PASSWORD_HASH = await Bun.password.hash(TEST_PASSWORD, {
 afterAll(() => {
   if (!Bun.env.CONTRACT_COVERAGE) return;
 
-  const missing = implementedOperations().flatMap(({ method, path, operation }) =>
-    Object.keys(operation.responses)
-      .filter((status) => requiresCoverage(path, status))
-      .map((status) => responseKey(method, path, status))
+  const missing = operations().flatMap((entry) =>
+    Object.keys(entry.operation.responses)
+      .filter((status) => requiresCoverage(entry, status))
+      .map((status) => responseKey(entry.method, entry.path, status))
       .filter((key) => !exercisedResponses().has(key)),
   );
   if (missing.length > 0) {

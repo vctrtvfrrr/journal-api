@@ -52,22 +52,11 @@ export function contractClient(baseUrl: string, headers: Record<string, string> 
   return client;
 }
 
-function operations() {
+export function operations() {
   return Object.entries(contract.paths as Record<string, ContractObject>).flatMap(([path, item]) =>
     Object.keys(item)
       .filter((key): key is Method => ["get", "put", "post", "delete", "patch"].includes(key))
       .map((method) => ({ path, method, operation: item[method] as ContractObject })),
-  );
-}
-
-const PENDING_AGENDA_OPERATIONS = new Set([
-  "PATCH /calendar/events/{id}",
-  "DELETE /calendar/events/{id}",
-]);
-
-export function implementedOperations() {
-  return operations().filter(
-    ({ method, path }) => !PENDING_AGENDA_OPERATIONS.has(`${method.toUpperCase()} ${path}`),
   );
 }
 

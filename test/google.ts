@@ -49,6 +49,22 @@ function sameStart(event: GoogleEvent, original: string) {
   );
 }
 
+function applyPatch(event: GoogleEvent, patch: Record<string, unknown>): GoogleEvent {
+  const saved = structuredClone(event);
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) Reflect.deleteProperty(saved, key);
+    else if ((key === "start" || key === "end") && value && typeof value === "object") {
+      const time = { ...saved[key] };
+      for (const [field, item] of Object.entries(value)) {
+        if (item === null) Reflect.deleteProperty(time, field);
+        else Reflect.set(time, field, item);
+      }
+      saved[key] = time;
+    } else Reflect.set(saved, key, value);
+  }
+  return saved;
+}
+
 export function fakeGoogle(clock: Clock = systemClock) {
   const requests: Request[] = [];
   const failures: Failure[] = [];
@@ -254,12 +270,17 @@ export function fakeGoogle(clock: Clock = systemClock) {
       if (request.method === "GET") return Response.json(original);
       if (request.headers.get("if-match") !== original.etag) return error(412, "conditionNotMet");
       if (request.method === "DELETE") {
-        removeEvent(calendarId, original.id);
+        putEvent(calendarId, {
+          id: original.id,
+          status: "cancelled",
+          recurringEventId: original.recurringEventId,
+          originalStartTime: original.originalStartTime,
+        });
         return new Response(null, { status: 204 });
       }
       if (request.method === "PATCH") {
-        const patch = (await request.json()) as Partial<GoogleEvent>;
-        return Response.json(putEvent(calendarId, { ...original, ...patch, id: original.id }));
+        const patch = (await request.json()) as Record<string, unknown>;
+        return Response.json(putEvent(calendarId, applyPatch(original, patch)));
       }
       return error(405, "methodNotAllowed");
     },

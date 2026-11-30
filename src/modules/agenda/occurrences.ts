@@ -51,7 +51,7 @@ export async function listCalendars(db: BunSQLDatabase): Promise<Schema<"Calenda
   }));
 }
 
-function readableEvents(db: BunSQLDatabase, condition?: SQL) {
+function readableEvents(db: BunSQLDatabase, condition?: SQL, publishedOnly = true) {
   return db
     .select({ event: calendarEvents, calendar: calendars, connection: googleConnections })
     .from(calendarEvents)
@@ -59,7 +59,7 @@ function readableEvents(db: BunSQLDatabase, condition?: SQL) {
     .innerJoin(googleConnections, eq(googleConnections.id, calendars.connection_id))
     .where(
       and(
-        publishedCalendars(),
+        publishedOnly ? publishedCalendars() : undefined,
         eq(calendarEvents.cancelled, false),
         eq(calendarEvents.self_declined, false),
         isNull(calendarEvents.series_google_id),
@@ -68,8 +68,8 @@ function readableEvents(db: BunSQLDatabase, condition?: SQL) {
     );
 }
 
-export async function readEvent(db: BunSQLDatabase, id: string) {
-  const [record] = await readableEvents(db, eq(calendarEvents.id, id));
+export async function readEvent(db: BunSQLDatabase, id: string, publishedOnly = true) {
+  const [record] = await readableEvents(db, eq(calendarEvents.id, id), publishedOnly);
   return record;
 }
 
@@ -148,7 +148,9 @@ export function occurrence(
   };
 }
 
-export function originalOccurrenceStart(event: CalendarEventRow) {
+export function originalOccurrenceStart(
+  event: Pick<CalendarEventRow, "original_start_at" | "original_start_date">,
+) {
   if (event.original_start_at) {
     return Temporal.Instant.fromEpochMilliseconds(event.original_start_at.getTime()).toString();
   }
