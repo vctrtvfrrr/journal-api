@@ -99,6 +99,7 @@ export const calendarEvents = pgTable(
     html_link: text(),
     etag: text(),
     google_updated_at: timestamp({ withTimezone: true }),
+    write_confirmed: boolean().notNull().default(false),
     event_type: text(),
     organizer_self: boolean().notNull().default(false),
     organizer_email: text(),

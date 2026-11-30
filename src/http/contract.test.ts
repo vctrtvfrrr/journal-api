@@ -4,7 +4,7 @@ import { contractVersion, withServer } from "../../test/api";
 import { expectContractResponse, implementedOperations } from "../../test/contract";
 import { systemClock } from "../lib/clock";
 import { callbackRoutes } from "../modules/agenda/callback.routes";
-import { agendaDependencies } from "../modules/agenda/connection";
+import { agendaDependencies } from "../modules/agenda/agenda";
 import { healthRoutes } from "../modules/health/health.routes";
 import { appRoutes } from "../server";
 import { originPolicy } from "./origin";
@@ -20,7 +20,7 @@ describe("contract", () => {
     const db = {} as BunSQLDatabase;
     const routes = {
       ...healthRoutes(db),
-      ...callbackRoutes(db, agendaDependencies(systemClock)),
+      ...callbackRoutes(db, agendaDependencies(db, systemClock)),
       ...appRoutes(db, "", originPolicy([])),
     };
     const served = Object.entries(routes).flatMap(([path, handlers]) =>

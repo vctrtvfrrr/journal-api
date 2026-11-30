@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "12c4bd0f-0da7-4b5a-9ce4-cf8539f26fce",
+  "prevIds": ["163bc7a8-f153-4fe0-b185-d949657e2d35"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "calendar_events", "write_confirmed"],
+      "writes": [
+        "s|col|public.calendar_events.write_confirmed",
+        "n|col|public.calendar_events.write_confirmed",
+        "e|col|public.calendar_events.write_confirmed"
+      ],
+      "reads": ["n|tbl|public.calendar_events", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "calendar_events",
+        "name": "write_confirmed",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

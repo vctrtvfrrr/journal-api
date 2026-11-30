@@ -19,7 +19,7 @@ const PAGE_SIZE = 2;
 
 type Failure = {
   matcher: (request: Request) => boolean;
-  response: Response | "network";
+  response: Response | Promise<Response> | "network";
 };
 
 type EventChanges = {
@@ -60,6 +60,10 @@ export function fakeGoogle(clock: Clock = systemClock) {
   let revoked = false;
   let tokenCounter = 0;
   let updatedAt = 0;
+
+  function removeCalendar(calendarId: string) {
+    calendars.delete(calendarId);
+  }
 
   function eventsFor(calendarId: string) {
     let state = calendarsEvents.get(calendarId);
@@ -153,6 +157,7 @@ export function fakeGoogle(clock: Clock = systemClock) {
       if (!previous) throw new Error("Unknown fake Calendar.");
       calendars.set(calendarId, { ...previous, ...patch });
     },
+    removeCalendar,
     putEvent,
     removeEvent,
     setInstances(calendarId: string, masterId: string, events: GoogleEvent[]) {

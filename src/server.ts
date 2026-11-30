@@ -6,11 +6,8 @@ import { originPolicy, type OriginPolicy } from "./http/origin";
 import { allowedMethods, type Handler, mapHandlers } from "./http/routing";
 import { agendaRoutes } from "./modules/agenda/agenda.routes";
 import { CALLBACK_PATH, callbackRoutes } from "./modules/agenda/callback.routes";
-import {
-  agendaDependencies,
-  type AgendaDependencies,
-  logAgendaError,
-} from "./modules/agenda/connection";
+import { agendaDependencies, type AgendaDependencies } from "./modules/agenda/agenda";
+import { logAgendaError } from "./modules/agenda/google-calendar";
 import { deviceRoutes } from "./modules/devices/devices.routes";
 import { healthRoutes } from "./modules/health/health.routes";
 import { notebookRoutes } from "./modules/notebooks/notebooks.routes";
@@ -28,7 +25,7 @@ export function serve(
     trustedOrigins = [],
     clock = systemClock,
     openMeteo = openMeteoClient(),
-    agenda = agendaDependencies(clock),
+    agenda = agendaDependencies(db, clock),
     ...options
   }: {
     passwordHash: string;
@@ -79,7 +76,7 @@ export function appRoutes(
   origins: OriginPolicy,
   weather: WeatherDependencies = { clock: systemClock, openMeteo: openMeteoClient() },
   auth = authenticator(db, origins),
-  agenda = agendaDependencies(weather.clock),
+  agenda = agendaDependencies(db, weather.clock),
 ) {
   return {
     ...auth.guardAll({

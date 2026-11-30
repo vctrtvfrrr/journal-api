@@ -1,13 +1,10 @@
+import type { AgendaDependencies } from "./agenda";
+import { logAgendaError } from "./google-calendar";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import { withContractVersion } from "../../http/contract-version";
 import { problem } from "../../http/problem";
 import type { Routes } from "../../http/routing";
-import {
-  type AgendaDependencies,
-  completeAuthorization,
-  logAgendaError,
-  OAUTH_COOKIE_NAME,
-} from "./connection";
+import { completeAuthorization, OAUTH_COOKIE_NAME } from "./connection";
 
 export const CALLBACK_PATH = "/calendar/connection/callback";
 

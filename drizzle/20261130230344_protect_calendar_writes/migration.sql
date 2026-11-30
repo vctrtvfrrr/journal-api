@@ -1,0 +1,1 @@
+ALTER TABLE "calendar_events" ADD COLUMN "write_confirmed" boolean DEFAULT false NOT NULL;

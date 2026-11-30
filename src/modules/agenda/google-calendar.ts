@@ -413,3 +413,15 @@ export function googleCalendarClient(
     },
   };
 }
+
+export function logAgendaError(error: unknown, status: number) {
+  const kind =
+    error instanceof GoogleGrantRevoked
+      ? "GoogleGrantRevoked"
+      : error instanceof GoogleRejected
+        ? "GoogleRejected"
+        : error instanceof GoogleUnavailable
+          ? "GoogleUnavailable"
+          : "Error";
+  console.error(kind, status);
+}

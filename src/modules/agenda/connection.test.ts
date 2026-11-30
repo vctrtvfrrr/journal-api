@@ -37,6 +37,7 @@ async function callback(
   await expectContractResponse("GET", CALLBACK, response.clone());
   expect(response.status).toBe(303);
   expect(response.headers.get("location")).toBe(`/agenda/settings?google=${outcome}`);
+  if (outcome === "connected") await server.waitForCalendarSync();
   return response;
 }
 
@@ -147,7 +148,7 @@ test("stores a sealed refresh token and reports the connected account", async ()
     expect(data).toMatchObject({
       status: "connected",
       account_email: OWNER.email,
-      has_local_snapshot: false,
+      has_local_snapshot: true,
     });
   });
 });
@@ -199,10 +200,11 @@ test("rejects a callback after the starting Device was revoked", async () => {
 test("rejects a callback if the connection generation has changed", async () => {
   await withGoogle(async (server) => {
     await connect(server);
+    const calls = server.google.requests.length;
     const { state, binding } = await authorize(server);
     await server.sql`UPDATE google_connections SET generation = generation + 1`;
     await callback(server, { state, code: "oauth-code" }, "failed", binding);
-    expect(server.google.requests).toHaveLength(1);
+    expect(server.google.requests).toHaveLength(calls);
   });
 });
 
@@ -265,6 +267,7 @@ test("reconnects by sub, keeping the Calendar UUIDs and updating the account ema
     const id = await makeCalendar(server);
     await server.sql`UPDATE calendars SET events_imported_at = now()`;
     await server.sql`UPDATE google_connections SET status = 'revoked', refresh_token = null`;
+    server.google.addCalendar({ id: "google-calendar", accessRole: "owner", selected: true });
     const email = "changed@example.com";
     server.google.account({ ...OWNER, email });
     await connect(server);

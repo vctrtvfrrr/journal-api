@@ -1,20 +1,17 @@
-import { and, eq, exists, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
+import { and, eq, exists, isNotNull, notExists, or, sql } from "drizzle-orm";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
-import type { GoogleCalendarConfig } from "../../config";
 import { hashToken } from "../../http/auth";
 import type { Schema } from "../../http/json";
-import type { Clock } from "../../lib/clock";
 import { devices } from "../devices/devices.table";
-import { type AccessTokens, accessTokens } from "./access-tokens";
-import { calendars, googleConnections, googleOAuthRequests } from "./agenda.table";
+import type { AgendaDependencies } from "./agenda";
 import {
-  GOOGLE_SCOPES,
-  GoogleGrantRevoked,
-  GoogleRejected,
-  GoogleUnavailable,
-  type GoogleCalendarClient,
-  googleCalendarClient,
-} from "./google-calendar";
+  type GoogleConnectionRow,
+  calendars,
+  googleConnections,
+  googleOAuthRequests,
+} from "./agenda.table";
+import { GOOGLE_SCOPES, GoogleUnavailable, logAgendaError } from "./google-calendar";
+import { visibleCalendars } from "./google-event";
 import { withKeyedLock } from "./keyed-lock";
 import { openSecret, sealSecret } from "./token-cipher";
 
@@ -22,39 +19,6 @@ export const OAUTH_COOKIE_NAME = "__Host-journal_google_oauth";
 export const OAUTH_MAX_AGE_SECONDS = 600;
 const REVOCATION_TIMEOUT_MS = 5_000;
 const CONNECTION_LOCK = "connection";
-
-export type CalendarSync = {
-  request(options?: { force?: boolean }): "accepted" | "joined" | "throttled";
-  inProgress(): boolean;
-  idle(): Promise<void>;
-};
-
-export type AgendaDependencies = {
-  clock: Clock;
-  config?: GoogleCalendarConfig;
-  google?: GoogleCalendarClient;
-  accessTokens?: AccessTokens;
-  sync: CalendarSync;
-};
-
-export function agendaDependencies(
-  clock: Clock,
-  config?: GoogleCalendarConfig,
-  fetchGoogle?: (request: Request) => Promise<Response>,
-): AgendaDependencies {
-  const google = config && googleCalendarClient(config, clock, fetchGoogle);
-  return {
-    clock,
-    config,
-    google,
-    accessTokens: google && accessTokens(google, clock),
-    sync: {
-      request: () => "accepted",
-      inProgress: () => false,
-      idle: async () => {},
-    },
-  };
-}
 
 type Callback = { code?: string; state?: string; error?: string; browserBinding?: string };
 type Outcome = "connected" | "denied" | "failed" | "account_mismatch";
@@ -250,14 +214,7 @@ export async function connectionState(
   const eligible = db
     .select({ id: calendars.id })
     .from(calendars)
-    .where(
-      and(
-        sameConnection,
-        eq(calendars.selected, true),
-        eq(calendars.hidden, false),
-        inArray(calendars.access_role, ["reader", "writer", "owner", "writerWithoutPrivateAccess"]),
-      ),
-    );
+    .where(and(sameConnection, visibleCalendars()));
   const hasLocalSnapshot = or(
     exists(imported),
     and(isNotNull(googleConnections.list_imported_at), notExists(eligible)),
@@ -280,14 +237,55 @@ export async function connectionState(
   };
 }
 
-export function logAgendaError(error: unknown, status: number) {
-  const kind =
-    error instanceof GoogleGrantRevoked
-      ? "GoogleGrantRevoked"
-      : error instanceof GoogleRejected
-        ? "GoogleRejected"
-        : error instanceof GoogleUnavailable
-          ? "GoogleUnavailable"
-          : "Error";
-  console.error(kind, status);
+type SyncDependencies = Omit<AgendaDependencies, "sync">;
+export type AgendaTransaction = Parameters<Parameters<BunSQLDatabase["transaction"]>[0]>[0];
+
+export function connectionGeneration(connection: GoogleConnectionRow) {
+  return and(
+    eq(googleConnections.id, connection.id),
+    eq(googleConnections.generation, connection.generation),
+    eq(googleConnections.status, "connected"),
+  );
+}
+
+/** Lock the connection row before publishing work from a captured generation. */
+export async function lockGoogleConnection(tx: AgendaTransaction, connection: GoogleConnectionRow) {
+  const [current] = await tx
+    .select({ id: googleConnections.id })
+    .from(googleConnections)
+    .where(connectionGeneration(connection))
+    .for("update");
+  return !!current;
+}
+
+export async function getGoogleAccess(deps: SyncDependencies, connection: GoogleConnectionRow) {
+  const { config, google, accessTokens } = deps;
+  if (!config || !google || !accessTokens || !connection.refresh_token) {
+    throw new GoogleUnavailable("Google Calendar is unavailable.");
+  }
+
+  const refreshToken = await openSecret(config.tokenKey, connection.refresh_token);
+  const token = await accessTokens.get({
+    id: connection.id,
+    generation: connection.generation,
+    refreshToken,
+  });
+  return { google, token };
+}
+
+export async function markGoogleGrantRevoked(
+  db: BunSQLDatabase,
+  deps: SyncDependencies,
+  connection: GoogleConnectionRow,
+) {
+  const [revoked] = await db
+    .update(googleConnections)
+    .set({
+      status: "revoked",
+      refresh_token: null,
+      last_sync_error: "Google authorization was revoked.",
+    })
+    .where(connectionGeneration(connection))
+    .returning({ id: googleConnections.id });
+  if (revoked) deps.accessTokens?.forget(revoked.id);
 }

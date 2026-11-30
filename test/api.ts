@@ -3,7 +3,7 @@ import { type BunSQLDatabase, drizzle } from "drizzle-orm/bun-sql/postgres";
 import { type GoogleCalendarConfig, masterPasswordHash } from "../src/config";
 import { connectDatabase } from "../src/db/client";
 import { CONTRACT_VERSION } from "../src/http/contract-version";
-import { agendaDependencies } from "../src/modules/agenda/connection";
+import { agendaDependencies } from "../src/modules/agenda/agenda";
 import { INBOX_ID } from "../src/modules/projects/projects.table";
 import type { Clock } from "../src/lib/clock";
 import { openMeteoClient } from "../src/modules/weather/open-meteo";
@@ -26,6 +26,7 @@ export interface TestServer {
   runWeatherCycle: () => Promise<void>;
   google: FakeGoogle;
   runCalendarSync: () => Promise<void>;
+  waitForCalendarSync: () => Promise<void>;
 }
 
 export interface TestClock extends Clock {
@@ -143,7 +144,7 @@ async function serveTest(
   const clock = testClock();
   const openMeteo = fakeOpenMeteo();
   const google = fakeGoogle(clock);
-  const agenda = agendaDependencies(clock, googleConfig, google.fetch);
+  const agenda = agendaDependencies(db, clock, googleConfig, google.fetch);
   const weather = { clock, openMeteo: openMeteoClient(openMeteo.fetch) };
   using server = serve(db, {
     ...weather,
@@ -176,23 +177,28 @@ async function serveTest(
   }
 
   const { token } = await login();
-  await run({
-    api: clientFor(token),
-    clientFor,
-    cookieClientFor,
-    login,
-    loginWithCookie,
-    url: (path) => new URL(path, server.url),
-    sql,
-    clock,
-    openMeteo,
-    google,
-    runCalendarSync: async () => {
-      agenda.sync.request({ force: true });
-      await agenda.sync.idle();
-    },
-    runWeatherCycle: () => runWeatherCycle(db, weather),
-  });
+  try {
+    await run({
+      api: clientFor(token),
+      clientFor,
+      cookieClientFor,
+      login,
+      loginWithCookie,
+      url: (path) => new URL(path, server.url),
+      sql,
+      clock,
+      openMeteo,
+      google,
+      runCalendarSync: async () => {
+        agenda.sync.request({ force: true });
+        await agenda.sync.idle();
+      },
+      waitForCalendarSync: agenda.sync.idle,
+      runWeatherCycle: () => runWeatherCycle(db, weather),
+    });
+  } finally {
+    await agenda.sync.idle();
+  }
 }
 
 export function errorPointers(problem: unknown) {
