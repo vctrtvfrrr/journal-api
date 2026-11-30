@@ -58,6 +58,7 @@ export function fakeGoogle(clock: Clock = systemClock) {
   let identity = DEFAULT_IDENTITY;
   let scopes: readonly string[] = GOOGLE_SCOPES;
   let revoked = false;
+  let loseInsertResponse = false;
   let tokenCounter = 0;
   let updatedAt = 0;
 
@@ -177,6 +178,9 @@ export function fakeGoogle(clock: Clock = systemClock) {
     failNext(matcher: Failure["matcher"], response: Failure["response"]) {
       failures.push({ matcher, response });
     },
+    loseNextInsertResponse() {
+      loseInsertResponse = true;
+    },
     revokeGrant() {
       revoked = true;
     },
@@ -228,9 +232,18 @@ export function fakeGoogle(clock: Clock = systemClock) {
         const body = (await request.json()) as Partial<GoogleEvent>;
         const id = body.id ?? Bun.randomUUIDv7();
         if (calendarEvents.has(id)) return error(409, "duplicate");
-        return Response.json(
-          putEvent(calendarId, { ...body, id, status: body.status ?? "confirmed" }),
-        );
+        const saved = putEvent(calendarId, {
+          eventType: "default",
+          organizer: { email: identity.email, self: true },
+          ...body,
+          id,
+          status: body.status ?? "confirmed",
+        });
+        if (loseInsertResponse) {
+          loseInsertResponse = false;
+          throw new Error("Simulated response loss after the insert.");
+        }
+        return Response.json(saved);
       }
 
       const original = eventId

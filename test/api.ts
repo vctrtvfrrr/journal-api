@@ -27,6 +27,7 @@ export interface TestServer {
   google: FakeGoogle;
   runCalendarSync: () => Promise<void>;
   waitForCalendarSync: () => Promise<void>;
+  restart: () => Promise<void>;
 }
 
 export interface TestClock extends Clock {
@@ -144,21 +145,25 @@ async function serveTest(
   const clock = testClock();
   const openMeteo = fakeOpenMeteo();
   const google = fakeGoogle(clock);
-  const agenda = agendaDependencies(db, clock, googleConfig, google.fetch);
   const weather = { clock, openMeteo: openMeteoClient(openMeteo.fetch) };
-  using server = serve(db, {
-    ...weather,
-    agenda,
-    passwordHash: masterPasswordHash(),
-    trustedOrigins: [TRUSTED_ORIGIN],
-    hostname: "127.0.0.1",
-    port: 0,
-  });
-  const baseUrl = server.url.href.replace(/\/$/, "");
+  function start() {
+    const agenda = agendaDependencies(db, clock, googleConfig, google.fetch);
+    const server = serve(db, {
+      ...weather,
+      agenda,
+      passwordHash: masterPasswordHash(),
+      trustedOrigins: [TRUSTED_ORIGIN],
+      hostname: "127.0.0.1",
+      port: 0,
+    });
+    return { agenda, server, baseUrl: server.url.href.replace(/\/$/, "") };
+  }
+
+  let runtime = start();
   const clientFor = (token?: string) =>
-    contractClient(baseUrl, token ? { authorization: `Bearer ${token}` } : {});
+    contractClient(runtime.baseUrl, token ? { authorization: `Bearer ${token}` } : {});
   const cookieClientFor = (token: string, fetchMetadata = SAME_ORIGIN) =>
-    contractClient(baseUrl, { ...cookieHeader(token), ...fetchMetadata });
+    contractClient(runtime.baseUrl, { ...cookieHeader(token), ...fetchMetadata });
 
   async function login(name = "Test device") {
     const { data } = await clientFor().POST("/devices", {
@@ -176,28 +181,38 @@ async function serveTest(
     return { id: data!.id, token: cookieToken(response)! };
   }
 
-  const { token } = await login();
   try {
+    const { token } = await login();
+    let api = clientFor(token);
     await run({
-      api: clientFor(token),
+      get api() {
+        return api;
+      },
       clientFor,
       cookieClientFor,
       login,
       loginWithCookie,
-      url: (path) => new URL(path, server.url),
+      url: (path) => new URL(path, runtime.server.url),
       sql,
       clock,
       openMeteo,
       google,
       runCalendarSync: async () => {
-        agenda.sync.request({ force: true });
-        await agenda.sync.idle();
+        runtime.agenda.sync.request({ force: true });
+        await runtime.agenda.sync.idle();
       },
-      waitForCalendarSync: agenda.sync.idle,
+      waitForCalendarSync: () => runtime.agenda.sync.idle(),
+      async restart() {
+        await runtime.agenda.sync.idle();
+        await runtime.server.stop(true);
+        runtime = start();
+        api = clientFor(token);
+      },
       runWeatherCycle: () => runWeatherCycle(db, weather),
     });
   } finally {
-    await agenda.sync.idle();
+    await runtime.agenda.sync.idle();
+    await runtime.server.stop(true);
   }
 }
 

@@ -61,7 +61,6 @@ function operations() {
 }
 
 const PENDING_AGENDA_OPERATIONS = new Set([
-  "POST /calendar/events",
   "PATCH /calendar/events/{id}",
   "DELETE /calendar/events/{id}",
 ]);

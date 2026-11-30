@@ -256,19 +256,21 @@ async function publishBatch(tx: AgendaTransaction, calendar: CalendarRow, batch:
       .where(and(stays, sql`${calendarEvents.google_id} in ${ids}`));
   }
 
+  const observedGoogleIds = [...baseEvents.map(({ google_id }) => google_id), ...removed];
   const reserved =
-    baseEvents.length === 0
+    observedGoogleIds.length === 0
       ? []
       : await tx
           .select({
             googleId: calendarEventCreations.google_id,
             eventId: calendarEventCreations.event_id,
+            status: calendarEventCreations.status,
           })
           .from(calendarEventCreations)
           .where(
             and(
               eq(calendarEventCreations.calendar_id, calendar.id),
-              sql`${calendarEventCreations.google_id} in ${textIds(baseEvents.map(({ google_id }) => google_id))}`,
+              sql`${calendarEventCreations.google_id} in ${textIds(observedGoogleIds)}`,
             ),
           );
   const reservedIds = new Map(reserved.map(({ googleId, eventId }) => [googleId, eventId]));
@@ -277,8 +279,29 @@ async function publishBatch(tx: AgendaTransaction, calendar: CalendarRow, batch:
     baseEvents.map((event) => ({
       ...event,
       id: reservedIds.get(event.google_id),
+      write_confirmed: reservedIds.has(event.google_id),
     })),
   );
+  // A synced Event or cancellation can confirm an insert whose response was lost.
+  const observedEvents = new Set([
+    ...baseEvents.filter(({ all_day }) => all_day !== null).map(({ google_id }) => google_id),
+    ...removed,
+  ]);
+  const observedCreations = reserved
+    .filter(({ googleId, status }) => status === "pending" && observedEvents.has(googleId))
+    .map(({ googleId }) => googleId);
+  if (observedCreations.length) {
+    await tx
+      .update(calendarEventCreations)
+      .set({ status: "confirmed" })
+      .where(
+        and(
+          eq(calendarEventCreations.calendar_id, calendar.id),
+          eq(calendarEventCreations.status, "pending"),
+          sql`${calendarEventCreations.google_id} in ${textIds(observedCreations)}`,
+        ),
+      );
+  }
 
   const exceptions = values.filter((event) => event.series_google_id !== null);
   if (exceptions.length) {

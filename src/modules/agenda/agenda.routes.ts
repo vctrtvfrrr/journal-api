@@ -2,6 +2,7 @@ import * as z from "zod";
 import type { AgendaDependencies } from "./agenda";
 import type { BunSQLDatabase } from "drizzle-orm/bun-sql/postgres";
 import type { Authenticator } from "../../http/auth";
+import { readBody } from "../../http/body";
 import { problem } from "../../http/problem";
 import type { Routes } from "../../http/routing";
 import {
@@ -12,6 +13,7 @@ import {
   startAuthorization,
 } from "./connection";
 
+import { createEvent, eventCreationInput } from "./event-writes";
 import { getEventDetail, listCalendars, listOccurrences } from "./occurrences";
 import { occurrenceWindow } from "./period";
 
@@ -33,6 +35,21 @@ export function agendaRoutes(
             "Provide valid from, to, and time_zone query parameters for a range of 1 to 62 days.",
           );
         return Response.json(await listOccurrences(db, window));
+      },
+    },
+    "/calendar/events": {
+      POST: async (request) => {
+        const input = await readBody(request, eventCreationInput);
+        if (input instanceof Response) return input;
+        const result = await createEvent(db, deps, input);
+        if ("detail" in result) return problem(result.status, result.detail);
+        return Response.json(result.event, {
+          status: result.status,
+          headers:
+            result.status === 201
+              ? { location: `/calendar/events/${result.event.event_id}` }
+              : undefined,
+        });
       },
     },
     "/calendar/events/:id": {
