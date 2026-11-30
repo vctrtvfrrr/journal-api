@@ -10,18 +10,28 @@ import { notebookRoutes } from "./modules/notebooks/notebooks.routes";
 import { noteRoutes } from "./modules/notes/notes.routes";
 import { projectRoutes } from "./modules/projects/projects.routes";
 import { taskRoutes } from "./modules/tasks/tasks.routes";
+import { openMeteoClient } from "./modules/weather/open-meteo";
+import { type WeatherDependencies, weatherRoutes } from "./modules/weather/weather";
+import { systemClock } from "./lib/clock";
 
 export function serve(
   db: BunSQLDatabase,
   {
     passwordHash,
     trustedOrigins = [],
+    clock = systemClock,
+    openMeteo = openMeteoClient(),
     ...options
-  }: { passwordHash: string; trustedOrigins?: readonly string[]; hostname?: string; port?: number },
+  }: {
+    passwordHash: string;
+    trustedOrigins?: readonly string[];
+    hostname?: string;
+    port?: number;
+  } & Partial<WeatherDependencies>,
 ) {
   const origins = originPolicy(trustedOrigins);
   const auth = authenticator(db, origins);
-  const routes = appRoutes(db, passwordHash, origins, auth);
+  const routes = appRoutes(db, passwordHash, origins, { clock, openMeteo }, auth);
 
   return Bun.serve({
     ...options,
@@ -48,6 +58,7 @@ export function appRoutes(
   db: BunSQLDatabase,
   passwordHash: string,
   origins: OriginPolicy,
+  weather: WeatherDependencies = { clock: systemClock, openMeteo: openMeteoClient() },
   auth = authenticator(db, origins),
 ) {
   return {
@@ -56,6 +67,7 @@ export function appRoutes(
       ...taskRoutes(db),
       ...notebookRoutes(db),
       ...noteRoutes(db),
+      ...weatherRoutes(db, weather),
     }),
     ...deviceRoutes(db, passwordHash, auth, origins),
   };

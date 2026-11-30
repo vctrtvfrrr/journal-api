@@ -4,6 +4,9 @@ import { masterPasswordHash } from "../src/config";
 import { connectDatabase } from "../src/db/client";
 import { CONTRACT_VERSION } from "../src/http/contract-version";
 import { INBOX_ID } from "../src/modules/projects/projects.table";
+import type { Clock } from "../src/lib/clock";
+import { openMeteoClient } from "../src/modules/weather/open-meteo";
+import { runWeatherCycle } from "../src/modules/weather/weather";
 import { serve } from "../src/server";
 import { type ContractClient, contractClient } from "./contract";
 import { TEST_PASSWORD } from "./password";
@@ -16,6 +19,52 @@ export interface TestServer {
   loginWithCookie: (name?: string) => Promise<{ id: string; token: string }>;
   url: (path: string) => URL;
   sql: SQL;
+  clock: TestClock;
+  openMeteo: FakeOpenMeteo;
+  runWeatherCycle: () => Promise<void>;
+}
+
+export interface TestClock extends Clock {
+  set(instant: Date | string): void;
+  advance(milliseconds: number): void;
+}
+
+export function testClock(start: Date | string = new Date()): TestClock {
+  let current = new Date(start);
+  return {
+    now: () => new Date(current),
+    set: (instant) => {
+      current = new Date(instant);
+    },
+    advance: (milliseconds) => {
+      current = new Date(current.getTime() + milliseconds);
+    },
+  };
+}
+
+export type OpenMeteoHandler = (url: URL) => Response | Promise<Response>;
+
+export interface FakeOpenMeteo {
+  requests: URL[];
+  respondWith(handler: OpenMeteoHandler): void;
+  fetch(request: Request): Promise<Response>;
+}
+
+/** Records every request; answers 503 until a test installs a handler. */
+export function fakeOpenMeteo(): FakeOpenMeteo {
+  let handler: OpenMeteoHandler = () => new Response(null, { status: 503 });
+  const requests: URL[] = [];
+  return {
+    requests,
+    respondWith: (next) => {
+      handler = next;
+    },
+    fetch: async (request) => {
+      const url = new URL(request.url);
+      requests.push(url);
+      return handler(url);
+    },
+  };
 }
 
 export const contractVersion = { "contract-version": CONTRACT_VERSION };
@@ -74,7 +123,11 @@ function transactionClient(tx: unknown): SQL {
 }
 
 async function serveTest(db: BunSQLDatabase, sql: SQL, run: (server: TestServer) => Promise<void>) {
+  const clock = testClock();
+  const openMeteo = fakeOpenMeteo();
+  const weather = { clock, openMeteo: openMeteoClient(openMeteo.fetch) };
   using server = serve(db, {
+    ...weather,
     passwordHash: masterPasswordHash(),
     trustedOrigins: [TRUSTED_ORIGIN],
     hostname: "127.0.0.1",
@@ -111,6 +164,9 @@ async function serveTest(db: BunSQLDatabase, sql: SQL, run: (server: TestServer)
     loginWithCookie,
     url: (path) => new URL(path, server.url),
     sql,
+    clock,
+    openMeteo,
+    runWeatherCycle: () => runWeatherCycle(db, weather),
   });
 }
 
