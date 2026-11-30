@@ -124,3 +124,7 @@ jobs:
         env:
           APPENV_DATABASE_URL: ${{ secrets.DATABASE_URL }}
           APPENV_MASTER_PASSWORD_HASH: ${{ secrets.MASTER_PASSWORD_HASH }}
+          APPENV_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          APPENV_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          APPENV_GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
+          APPENV_GOOGLE_TOKEN_KEY: ${{ secrets.GOOGLE_TOKEN_KEY }}

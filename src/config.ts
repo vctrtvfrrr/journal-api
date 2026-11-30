@@ -23,3 +23,47 @@ export function trustedOrigins() {
     return entry;
   });
 }
+
+export type GoogleCalendarConfig = {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  tokenKey: Uint8Array;
+};
+
+export function googleCalendarConfig(): GoogleCalendarConfig | undefined {
+  const {
+    GOOGLE_CLIENT_ID: clientId,
+    GOOGLE_CLIENT_SECRET: clientSecret,
+    GOOGLE_REDIRECT_URI: redirectUri,
+    GOOGLE_TOKEN_KEY: encodedKey,
+  } = Bun.env;
+  if (![clientId, clientSecret, redirectUri, encodedKey].some(Boolean)) return;
+  if (!clientId || !clientSecret || !redirectUri || !encodedKey) {
+    throw new Error(
+      "Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and GOOGLE_TOKEN_KEY together, or none of them.",
+    );
+  }
+
+  const tokenKey = Buffer.from(encodedKey, "base64");
+  if (tokenKey.length !== 32 || tokenKey.toString("base64") !== encodedKey) {
+    throw new Error("GOOGLE_TOKEN_KEY must be 32 bytes in base64.");
+  }
+
+  const url = URL.parse(redirectUri);
+  if (
+    !url ||
+    !(url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost")) ||
+    !url.pathname.endsWith("/calendar/connection/callback") ||
+    url.search ||
+    url.hash ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error(
+      "GOOGLE_REDIRECT_URI must be an https URL that ends with /calendar/connection/callback.",
+    );
+  }
+
+  return { clientId, clientSecret, redirectUri, tokenKey: new Uint8Array(tokenKey) };
+}

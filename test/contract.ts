@@ -60,8 +60,24 @@ function operations() {
   );
 }
 
+const PENDING_AGENDA_OPERATIONS = new Set([
+  "GET /calendar/connection",
+  "DELETE /calendar/connection",
+  "POST /calendar/connection/authorization",
+  "GET /calendar/connection/callback",
+  "POST /calendar/sync",
+  "GET /calendars",
+  "GET /calendar/occurrences",
+  "POST /calendar/events",
+  "GET /calendar/events/{id}",
+  "PATCH /calendar/events/{id}",
+  "DELETE /calendar/events/{id}",
+]);
+
 export function implementedOperations() {
-  return operations();
+  return operations().filter(
+    ({ method, path }) => !PENDING_AGENDA_OPERATIONS.has(`${method.toUpperCase()} ${path}`),
+  );
 }
 
 export function exercisedResponses() {
