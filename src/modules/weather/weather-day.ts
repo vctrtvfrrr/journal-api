@@ -4,19 +4,13 @@ import type { Schema } from "../../http/json";
 import type { Clock } from "../../lib/clock";
 import { weatherHours } from "./weather.table";
 import { listStays } from "./weather-stays";
-import {
-  ceilHour,
-  floorHour,
-  HOUR_MS,
-  localDate,
-  nextDate,
-  startOfLocalDay,
-  utcMidnight,
-} from "./zoned-time";
+import { floorHour, HOUR_MS, localDate, nextDate, previousDate, utcMidnight } from "./zoned-time";
 
 type Stay = Awaited<ReturnType<typeof listStays>>[number];
 
 const DAY_MS = 24 * HOUR_MS;
+// UTC+14 is the earliest local midnight, so no hour before this has reached a date.
+const MAX_AHEAD_OF_UTC = 14 * HOUR_MS;
 
 /** Returns the day, or `undefined` when `date` is neither `today` nor an existing date. */
 export async function weatherDay(
@@ -26,21 +20,19 @@ export async function weatherDay(
 ): Promise<Schema<"WeatherDay"> | undefined> {
   const now = clock.now().getTime();
   const currentHour = floorHour(now);
-  const resolved = date === "today" ? await today(db, now) : date;
-  const day = await dayBounds(db, resolved);
+  const resolved = date === "today" ? await today(db, currentHour) : date;
+  const day = await dayBounds(db, currentHour, resolved);
   if (!day) return;
-  const { stays, timeZone, start, firstHour, end } = day;
+  const { stays, timeZone, start, end } = day;
 
   const weather = await db
     .select()
     .from(weatherHours)
-    .where(
-      and(gte(weatherHours.start, new Date(firstHour)), lt(weatherHours.start, new Date(end))),
-    );
+    .where(and(gte(weatherHours.start, new Date(start)), lt(weatherHours.start, new Date(end))));
   const weatherByHour = new Map(weather.map((row) => [row.start.getTime(), row]));
 
   const hours: Schema<"WeatherHour">[] = [];
-  for (let hour = firstHour; hour < end; hour += HOUR_MS) {
+  for (let hour = start; hour < end; hour += HOUR_MS) {
     const city = cityAt(stays, hour)?.city ?? null;
     const row = weatherByHour.get(hour);
     const known = city && row?.city_id === city.id ? row : undefined;
@@ -68,54 +60,69 @@ export async function weatherDay(
     time_zone: timeZone,
     start: iso(start),
     end: iso(end),
-    current_hour: currentHour >= firstHour && currentHour < end ? iso(currentHour) : null,
+    current_hour: currentHour >= start && currentHour < end ? iso(currentHour) : null,
     hours,
   };
 }
 
 export async function todayBounds(db: BunSQLDatabase, now: number) {
-  return (await dayBounds(db, await today(db, now)))!;
+  const currentHour = floorHour(now);
+  return (await dayBounds(db, currentHour, await today(db, currentHour)))!;
 }
 
-/**
- * A day holds the UTC hours that start within it, so a time zone with a fractional offset still
- * gives every hour to exactly one day.
- */
-async function dayBounds(db: BunSQLDatabase, date: string) {
-  const probe = utcMidnight(date);
-  if (probe === undefined) return;
+async function dayBounds(db: BunSQLDatabase, currentHour: number, date: string) {
+  const midnight = utcMidnight(date);
+  if (midnight === undefined) return;
 
-  const stays = await listStays(db, probe - 2 * DAY_MS, probe + 3 * DAY_MS);
-  const timeZone = dayTimeZone(stays, date);
-  const start = startOfLocalDay(date, timeZone);
+  const calendar = await hourCalendar(db, currentHour, midnight - DAY_MS, midnight + 2 * DAY_MS);
+  const start = calendar.dayStart(date);
   return {
-    stays,
-    timeZone,
+    stays: calendar.stays,
+    timeZone: calendar.timeZoneAt(start),
     start,
-    firstHour: ceilHour(start),
-    end: startOfLocalDay(nextDate(date), timeZone),
+    end: calendar.dayStart(nextDate(date)),
   };
 }
 
-async function today(db: BunSQLDatabase, now: number) {
-  const currentHour = floorHour(now);
-  const [stay] = await listStays(db, currentHour, currentHour + HOUR_MS);
-  return localDate(now, stay?.city.time_zone ?? "UTC");
+async function today(db: BunSQLDatabase, currentHour: number) {
+  const midnight = currentHour - (currentHour % DAY_MS);
+  const calendar = await hourCalendar(
+    db,
+    currentHour,
+    midnight - 2 * DAY_MS,
+    midnight + 3 * DAY_MS,
+  );
+  let date = calendar.localDate(currentHour);
+  while (calendar.dayStart(date) > currentHour) date = previousDate(date);
+  while (calendar.dayStart(nextDate(date)) <= currentHour) date = nextDate(date);
+  return date;
 }
 
 /**
- * The time zone of the city whose Stay covers the local midnight that starts the day in that
- * same time zone. When several do, the earliest midnight wins.
+ * Reads the local date of each hour in the time zone of its city. An hour without a city uses the
+ * time zone of the city of the current hour, or UTC.
  */
-function dayTimeZone(stays: Stay[], date: string) {
-  const timeZones = new Set(["UTC", ...stays.map(({ city }) => city.time_zone)]);
-  const matches = [...timeZones]
-    .map((timeZone) => ({ timeZone, midnight: startOfLocalDay(date, timeZone) }))
-    .filter(
-      ({ timeZone, midnight }) => (cityAt(stays, midnight)?.city.time_zone ?? "UTC") === timeZone,
-    )
-    .sort((a, b) => a.midnight - b.midnight);
-  return matches[0]?.timeZone ?? "UTC";
+async function hourCalendar(db: BunSQLDatabase, currentHour: number, from: number, to: number) {
+  const [stays, [current]] = await Promise.all([
+    listStays(db, from, to),
+    listStays(db, currentHour, currentHour + HOUR_MS),
+  ]);
+  const fallback = current?.city.time_zone ?? "UTC";
+  const timeZoneAt = (hour: number) => cityAt(stays, hour)?.city.time_zone ?? fallback;
+  const localDateOf = (hour: number) => localDate(hour, timeZoneAt(hour));
+
+  return {
+    stays,
+    timeZoneAt,
+    localDate: localDateOf,
+    /** The first hour whose local date is `date` or later. */
+    dayStart(date: string) {
+      const midnight = utcMidnight(date)!;
+      let hour = midnight - MAX_AHEAD_OF_UTC;
+      while (localDateOf(hour) < date) hour += HOUR_MS;
+      return hour;
+    },
+  };
 }
 
 function cityAt(stays: Stay[], instant: number) {

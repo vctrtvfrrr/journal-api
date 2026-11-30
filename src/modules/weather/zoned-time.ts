@@ -5,10 +5,6 @@ export function floorHour(ms: number) {
   return Math.floor(ms / HOUR_MS) * HOUR_MS;
 }
 
-export function ceilHour(ms: number) {
-  return Math.ceil(ms / HOUR_MS) * HOUR_MS;
-}
-
 /** Midnight UTC of a `YYYY-MM-DD` date, or `undefined` when the date does not exist. */
 export function utcMidnight(date: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -27,19 +23,12 @@ export function nextDate(date: string) {
   return utcDate(utcMidnight(date)! + DAY_MS);
 }
 
-export function localDate(ms: number, timeZone: string) {
-  return utcDate(wallClock(ms, timeZone));
+export function previousDate(date: string) {
+  return utcDate(utcMidnight(date)! - DAY_MS);
 }
 
-/** The first instant whose local date in the time zone is `date`. */
-export function startOfLocalDay(date: string, timeZone: string) {
-  const midnight = utcMidnight(date)!;
-  // No time zone changes its offset twice within two days, so midnight is at one of these.
-  const candidates = [midnight - DAY_MS, midnight + DAY_MS].map(
-    (probe) => midnight - (wallClock(probe, timeZone) - probe),
-  );
-  const starts = candidates.filter((start) => localDate(start, timeZone) === date);
-  return Math.min(...(starts.length > 0 ? starts : candidates));
+export function localDate(ms: number, timeZone: string) {
+  return utcDate(wallClock(ms, timeZone));
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();

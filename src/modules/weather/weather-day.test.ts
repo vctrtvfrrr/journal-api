@@ -196,11 +196,15 @@ test("forecasts the remaining hours of today for the city of each hour", async (
         "temperature_2m,apparent_temperature,weather_code,precipitation,wind_speed_10m,relative_humidity_2m,precipitation_probability",
       timezone: "GMT",
       start_hour: "2026-11-30T16:00",
-      end_hour: "2026-12-01T00:00",
+      end_hour: "2026-12-01T03:00",
     });
 
     const today = await day(server, "today");
-    expect(today.time_zone).toBe("UTC");
+    expect(today).toMatchObject({
+      time_zone: "UTC",
+      start: "2026-11-30T00:00:00.000Z",
+      end: "2026-12-01T03:00:00.000Z",
+    });
     for (const hour of today.hours.slice(0, 16)) {
       expect(hour).toMatchObject({ city: null, status: null, values: null });
     }
@@ -332,7 +336,8 @@ test("keeps the data when the provider fails and retries in the next cycle", asy
     server.clock.set("2026-12-01T06:00:00Z");
     server.openMeteo.respondWith(weatherProvider({ failing: ["forecast", "archive"] }));
     await server.runWeatherCycle();
-    expect((await day(server, "2026-11-30")).hours).toEqual(forecast);
+    const withCity = (hours: typeof forecast) => hours.filter(({ city }) => city);
+    expect(withCity((await day(server, "2026-11-30")).hours)).toEqual(withCity(forecast));
 
     server.openMeteo.respondWith(weatherProvider());
     await server.runWeatherCycle();
@@ -362,8 +367,9 @@ test("ignores a late forecast for hours whose city changed while it was fetched"
     await fetching;
     server.openMeteo.respondWith(provider);
     await server.api.POST("/weather/city-change", { body: { city_id: second.id } });
-    const before = (await day(server, "2026-11-30")).hours;
-    for (const hour of before.slice(17)) {
+    const later = (hours: { start: string }[]) =>
+      hours.filter(({ start }) => start >= "2026-11-30T17:00:00.000Z");
+    for (const hour of later((await day(server, "2026-11-30")).hours)) {
       expect(hour).toMatchObject({ city: second, status: "pending", values: null });
     }
     await server.runWeatherCycle();
@@ -371,8 +377,11 @@ test("ignores a late forecast for hours whose city changed while it was fetched"
     await cycle;
 
     const hours = (await day(server, "2026-11-30")).hours;
-    expect(hours[16]).toMatchObject({ city: first, status: "forecast" });
-    for (const hour of hours.slice(17)) {
+    expect(await hourAt(server, "2026-11-30", "2026-11-30T16:00:00.000Z")).toMatchObject({
+      city: first,
+      status: "forecast",
+    });
+    for (const hour of later(hours)) {
       expect(hour).toMatchObject({ city: second, status: "forecast" });
     }
   });
@@ -413,13 +422,13 @@ test("gives every UTC hour to exactly one day in a time zone with a fractional o
     const second = await day(server, "2026-12-01");
     expect(first).toMatchObject({
       time_zone: "Asia/Kolkata",
-      start: "2026-11-29T18:30:00.000Z",
-      end: "2026-11-30T18:30:00.000Z",
+      start: "2026-11-29T19:00:00.000Z",
+      end: "2026-11-30T19:00:00.000Z",
       current_hour: "2026-11-30T12:00:00.000Z",
     });
     expect(first.hours).toHaveLength(24);
-    expectContiguousHours(first.hours, "2026-11-29T19:00:00.000Z", "2026-11-30T19:00:00.000Z");
-    expect(second.hours[0]!.start).toBe(first.hours.at(-1)!.end);
+    expectContiguousHours(first.hours, first.start, first.end);
+    expect(second.start).toBe(first.end);
     expect(second.hours).toHaveLength(24);
   });
 });
@@ -434,11 +443,115 @@ test("starts a day crossing time zones at the midnight of the city that covers i
     expect(crossing).toMatchObject({
       time_zone: "America/Sao_Paulo",
       start: "2026-11-30T03:00:00.000Z",
-      end: "2026-12-01T03:00:00.000Z",
+      end: "2026-11-30T19:00:00.000Z",
+    });
+    expect(crossing.hours).toHaveLength(16);
+    expect(await day(server, "2026-12-01")).toMatchObject({
+      time_zone: "Asia/Kolkata",
+      start: "2026-11-30T19:00:00.000Z",
     });
     expect(crossing.hours[6]).toMatchObject({ start: iso(Date.parse(crossing.start) + 6 * HOUR) });
     expect(crossing.hours[6]!.city).toEqual(before);
     expect(crossing.hours[7]!.city).toEqual(after);
+  });
+});
+
+test("makes the day before a move west longer, ending where the next day starts", async () => {
+  await withServer(async (server) => {
+    const home = await moveTo(server, joinville, "2026-11-27T10:20:00Z");
+    const trip = await moveTo(server, newYork, "2026-11-29T09:20:00Z");
+    server.clock.set("2026-12-02T12:00:00Z");
+
+    const longer = await day(server, "2026-11-29");
+    expect(longer).toMatchObject({
+      time_zone: "America/Sao_Paulo",
+      start: "2026-11-29T03:00:00.000Z",
+      end: "2026-11-30T05:00:00.000Z",
+    });
+    expect(longer.hours).toHaveLength(26);
+    expectContiguousHours(longer.hours, longer.start, longer.end);
+    expect(longer.hours[6]!.city).toEqual(home);
+    expect(longer.hours[7]!.city).toEqual(trip);
+
+    expect(await day(server, "2026-11-30")).toMatchObject({
+      time_zone: "America/New_York",
+      start: "2026-11-30T05:00:00.000Z",
+    });
+  });
+});
+
+test("makes the day before a move east shorter, ending where the next day starts", async () => {
+  await withServer(async (server) => {
+    await moveTo(server, newYork, "2026-11-27T10:20:00Z");
+    await moveTo(server, joinville, "2026-11-29T09:20:00Z");
+    server.clock.set("2026-12-02T12:00:00Z");
+
+    const shorter = await day(server, "2026-11-29");
+    expect(shorter).toMatchObject({
+      time_zone: "America/New_York",
+      start: "2026-11-29T05:00:00.000Z",
+      end: "2026-11-30T03:00:00.000Z",
+    });
+    expect(shorter.hours).toHaveLength(22);
+    expectContiguousHours(shorter.hours, shorter.start, shorter.end);
+
+    expect(await day(server, "2026-11-30")).toMatchObject({
+      time_zone: "America/Sao_Paulo",
+      start: "2026-11-30T03:00:00.000Z",
+    });
+  });
+});
+
+test("starts the day at the move when a move east skips its local midnight", async () => {
+  await withServer(async (server) => {
+    await moveTo(server, joinville, "2026-11-27T10:20:00Z");
+    await moveTo(server, kolkata, "2026-11-30T01:20:00Z");
+    server.clock.set("2026-12-02T12:00:00Z");
+
+    expect(await day(server, "2026-11-29")).toMatchObject({
+      time_zone: "America/Sao_Paulo",
+      end: "2026-11-30T02:00:00.000Z",
+    });
+    expect(await day(server, "2026-11-30")).toMatchObject({
+      time_zone: "Asia/Kolkata",
+      start: "2026-11-30T02:00:00.000Z",
+      end: "2026-11-30T19:00:00.000Z",
+    });
+  });
+});
+
+test("gives every hour to exactly one day across moves between time zones", async () => {
+  await withServer(async (server) => {
+    await moveTo(server, joinville, "2026-11-20T10:20:00Z");
+    await moveTo(server, newYork, "2026-11-22T09:20:00Z");
+    await moveTo(server, kolkata, "2026-11-23T20:20:00Z");
+    await moveTo(server, joinville, "2026-11-25T01:20:00Z");
+    await moveTo(server, newYork, "2026-11-26T02:20:00Z");
+    server.clock.set("2026-11-30T12:00:00Z");
+
+    const days = [];
+    for (let date = Date.parse("2026-11-20"); date <= Date.parse("2026-11-29"); date += 24 * HOUR) {
+      days.push(await day(server, iso(date).slice(0, 10)));
+    }
+    for (const [index, current] of days.entries()) {
+      expectContiguousHours(current.hours, current.start, current.end);
+      if (index > 0) expect(current.start).toBe(days[index - 1]!.end);
+    }
+  });
+});
+
+test("uses the time zone of the current city for days before the first Stay", async () => {
+  await withServer(async (server) => {
+    await moveTo(server, joinville, "2026-11-30T15:40:00Z");
+    server.clock.set("2026-11-30T18:00:00Z");
+
+    const before = await day(server, "2026-11-20");
+    expect(before).toMatchObject({
+      time_zone: "America/Sao_Paulo",
+      start: "2026-11-20T03:00:00.000Z",
+      end: "2026-11-21T03:00:00.000Z",
+    });
+    for (const hour of before.hours) expect(hour).toMatchObject({ city: null, status: null });
   });
 });
 

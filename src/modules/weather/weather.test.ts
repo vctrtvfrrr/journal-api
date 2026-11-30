@@ -316,7 +316,7 @@ test("makes a correction before the first Stay the new start of the City Timelin
     const { data } = await server.api.GET("/weather/days/{date}", {
       params: { path: { date: "2026-11-16" } },
     });
-    expect(data!.time_zone).toBe("UTC");
+    expect(data!.time_zone).toBe(first.time_zone);
     for (const hour of data!.hours) {
       expect(hour).toMatchObject({ city: null, status: null, values: null });
     }
