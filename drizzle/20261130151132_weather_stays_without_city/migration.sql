@@ -1,0 +1,1 @@
+ALTER TABLE "weather_stays" ALTER COLUMN "city_id" DROP NOT NULL;

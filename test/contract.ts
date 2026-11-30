@@ -60,11 +60,8 @@ function operations() {
   );
 }
 
-// v0.9.0 also declares routes for the next Weather implementation issues.
-const PENDING_OPERATIONS = new Set(["correctWeatherCity"]);
-
 export function implementedOperations() {
-  return operations().filter(({ operation }) => !PENDING_OPERATIONS.has(operation.operationId));
+  return operations();
 }
 
 export function exercisedResponses() {

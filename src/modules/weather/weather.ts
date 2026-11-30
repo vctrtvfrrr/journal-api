@@ -8,7 +8,8 @@ import { trimWhitespace } from "../../lib/text";
 import { type OpenMeteo, OpenMeteoUnavailable } from "./open-meteo";
 import { searchCities } from "./weather-cities";
 import { weatherDay } from "./weather-day";
-import { changeCity, listStays } from "./weather-stays";
+import { changeCity, correctCity, listStays } from "./weather-stays";
+import { floorHour, HOUR_MS } from "./zoned-time";
 
 export interface WeatherDependencies {
   clock: Clock;
@@ -17,6 +18,36 @@ export interface WeatherDependencies {
 
 const cityChange = z.strictObject({ city_id: z.uuidv7() });
 const dateTime = z.iso.datetime({ offset: true });
+
+const FIRST_CORRECTABLE_HOUR = Date.parse("2017-01-01T00:00:00Z");
+const fullHour = z
+  .string()
+  .transform((value) => value.toUpperCase())
+  .pipe(dateTime)
+  .pipe(
+    z
+      .string()
+      .refine(
+        (value) =>
+          /:00(\.0+)?(Z|[+-]\d{2}:\d{2})$/.test(value) && Date.parse(value) % HOUR_MS === 0,
+        { message: "Must be a full hour, such as 2026-11-23T10:00:00Z.", abort: true },
+      ),
+  )
+  .transform((value) => new Date(value));
+const cityCorrection = z
+  .strictObject({
+    city_id: z.uuidv7(),
+    start: fullHour.refine(
+      (start) => start.getTime() >= FIRST_CORRECTABLE_HOUR,
+      "Must be at or after 2017-01-01T00:00:00Z.",
+    ),
+    end: fullHour,
+  })
+  // Zod still runs this refinement when a bound failed, but with that bound's raw value.
+  .refine(({ start, end }) => !(start instanceof Date && end instanceof Date) || start < end, {
+    path: ["end"],
+    message: "Must be after start.",
+  });
 
 export function weatherRoutes(db: BunSQLDatabase, { clock, openMeteo }: WeatherDependencies) {
   return {
@@ -62,11 +93,30 @@ export function weatherRoutes(db: BunSQLDatabase, { clock, openMeteo }: WeatherD
         if (input instanceof Response) return input;
 
         const stays = await changeCity(db, clock, input.city_id);
-        if (!stays) {
-          return problem(422, "The city cannot be used.", {
-            errors: [{ pointer: "#/city_id", detail: `City ${input.city_id} does not exist.` }],
+        if (!stays) return unknownCity(input.city_id);
+        return json<Schema<"WeatherStay">[]>(stays);
+      },
+    },
+    "/weather/city-corrections": {
+      async POST(request: Request) {
+        const input = await readBody(request, cityCorrection);
+        if (input instanceof Response) return input;
+
+        const endOfCurrentHour = floorHour(clock.now().getTime()) + HOUR_MS;
+        if (input.end.getTime() > endOfCurrentHour) {
+          const limit = new Date(endOfCurrentHour).toISOString().replace(".000Z", "Z");
+          return problem(422, "The correction cannot be applied.", {
+            errors: [
+              {
+                pointer: "#/end",
+                detail: `Must be at most the end of the current hour, ${limit}.`,
+              },
+            ],
           });
         }
+
+        const stays = await correctCity(db, input.city_id, input.start, input.end);
+        if (!stays) return unknownCity(input.city_id);
         return json<Schema<"WeatherStay">[]>(stays);
       },
     },
@@ -79,6 +129,12 @@ export function weatherRoutes(db: BunSQLDatabase, { clock, openMeteo }: WeatherD
       },
     },
   };
+}
+
+function unknownCity(cityId: string) {
+  return problem(422, "The city cannot be used.", {
+    errors: [{ pointer: "#/city_id", detail: `City ${cityId} does not exist.` }],
+  });
 }
 
 function stayBound(query: URLSearchParams, key: "from" | "to") {

@@ -10,6 +10,7 @@ import {
 } from "../../../test/api";
 import { expectContractResponse } from "../../../test/contract";
 import { masterPasswordHash } from "../../config";
+import type { Schema } from "../../http/json";
 import { serve } from "../../server";
 
 const springfield = {
@@ -235,6 +236,163 @@ test("keeps one pending Stay when city changes arrive concurrently", async () =>
   });
 });
 
+function correct({ api }: TestServer, city_id: string, start: string, end: string) {
+  return api.POST("/weather/city-corrections", { body: { city_id, start, end } });
+}
+
+async function threeCities(server: TestServer) {
+  server.openMeteo.respondWith(() =>
+    Response.json({ results: [joinville, springfield, otherSpringfield] }),
+  );
+  return (await search(server, "city")).data! as [City, City, City];
+}
+
+type City = Schema<"WeatherCity">;
+
+test("splits a Stay in three when correcting its middle and keeps the following Stays", async () => {
+  await withServer(async (server) => {
+    const [first, second, third] = await threeCities(server);
+    server.clock.set("2026-11-20T09:40:00Z");
+    await change(server, first.id);
+    server.clock.set("2026-11-27T23:10:00Z");
+    await change(server, second.id);
+    server.clock.set("2026-11-30T15:40:00Z");
+
+    const corrected = await correct(
+      server,
+      third.id,
+      "2026-11-23T10:00:00Z",
+      "2026-11-25T18:00:00Z",
+    );
+    expect(corrected.response.status).toBe(200);
+    expect(corrected.data).toEqual([
+      { city: third, start: "2026-11-23T10:00:00.000Z", end: "2026-11-25T18:00:00.000Z" },
+    ]);
+    expect((await stays(server)).data).toEqual([
+      { city: first, start: "2026-11-20T10:00:00.000Z", end: "2026-11-23T10:00:00.000Z" },
+      { city: third, start: "2026-11-23T10:00:00.000Z", end: "2026-11-25T18:00:00.000Z" },
+      { city: first, start: "2026-11-25T18:00:00.000Z", end: "2026-11-28T00:00:00.000Z" },
+      { city: second, start: "2026-11-28T00:00:00.000Z", end: null },
+    ]);
+
+    expect(
+      (await correct(server, first.id, "2026-11-23T07:00:00-03:00", "2026-11-25T18:00:00Z")).data,
+    ).toEqual([
+      { city: first, start: "2026-11-20T10:00:00.000Z", end: "2026-11-28T00:00:00.000Z" },
+    ]);
+    expect(
+      (await correct(server, second.id, "2026-11-26T00:00:00Z", "2026-11-28T00:00:00Z")).data,
+    ).toEqual([{ city: second, start: "2026-11-26T00:00:00.000Z", end: null }]);
+    expect((await stays(server)).data).toEqual([
+      { city: first, start: "2026-11-20T10:00:00.000Z", end: "2026-11-26T00:00:00.000Z" },
+      { city: second, start: "2026-11-26T00:00:00.000Z", end: null },
+    ]);
+  });
+});
+
+test("makes a correction before the first Stay the new start of the City Timeline", async () => {
+  await withServer(async (server) => {
+    const [first, second] = await threeCities(server);
+    server.clock.set("2026-11-30T15:40:00Z");
+    expect(
+      (await correct(server, second.id, "2026-11-10T00:00:00Z", "2026-11-15T00:00:00Z")).data,
+    ).toEqual([
+      { city: second, start: "2026-11-10T00:00:00.000Z", end: "2026-11-15T00:00:00.000Z" },
+    ]);
+    expect((await stays(server)).data).toEqual([
+      { city: second, start: "2026-11-10T00:00:00.000Z", end: "2026-11-15T00:00:00.000Z" },
+    ]);
+
+    server.clock.set("2026-11-20T09:40:00Z");
+    await change(server, first.id);
+    server.clock.set("2026-11-30T15:40:00Z");
+    await correct(server, first.id, "2026-11-18T00:00:00Z", "2026-11-20T10:00:00Z");
+    await correct(server, second.id, "2017-01-01T00:00:00Z", "2026-11-12T00:00:00Z");
+    expect((await stays(server)).data).toEqual([
+      { city: second, start: "2017-01-01T00:00:00.000Z", end: "2026-11-15T00:00:00.000Z" },
+      { city: first, start: "2026-11-18T00:00:00.000Z", end: null },
+    ]);
+
+    const { data } = await server.api.GET("/weather/days/{date}", {
+      params: { path: { date: "2026-11-16" } },
+    });
+    expect(data!.time_zone).toBe("UTC");
+    for (const hour of data!.hours) {
+      expect(hour).toMatchObject({ city: null, status: null, values: null });
+    }
+  });
+});
+
+test("includes the current hour in a correction and preserves a pending Stay", async () => {
+  await withServer(async (server) => {
+    const [first, second, third] = await threeCities(server);
+    server.clock.set("2026-11-30T09:40:00Z");
+    await change(server, first.id);
+    server.clock.set("2026-11-30T15:40:00Z");
+
+    expect(
+      (await correct(server, third.id, "2026-11-30T15:00:00Z", "2026-11-30T16:00:00Z")).data,
+    ).toEqual([
+      { city: third, start: "2026-11-30T15:00:00.000Z", end: "2026-11-30T16:00:00.000Z" },
+    ]);
+    expect((await stays(server, { from: "2026-11-30T15:00:00Z" })).data).toEqual([
+      { city: third, start: "2026-11-30T15:00:00.000Z", end: "2026-11-30T16:00:00.000Z" },
+      { city: first, start: "2026-11-30T16:00:00.000Z", end: null },
+    ]);
+
+    await change(server, second.id);
+    await correct(server, third.id, "2026-11-30T14:00:00Z", "2026-11-30T16:00:00Z");
+    expect((await stays(server)).data).toEqual([
+      { city: first, start: "2026-11-30T10:00:00.000Z", end: "2026-11-30T14:00:00.000Z" },
+      { city: third, start: "2026-11-30T14:00:00.000Z", end: "2026-11-30T16:00:00.000Z" },
+      { city: second, start: "2026-11-30T16:00:00.000Z", end: null },
+    ]);
+  });
+});
+
+test("rejects corrections with invalid bounds, unknown cities or future hours", async () => {
+  await withServer(async (server) => {
+    const [city] = await threeCities(server);
+    server.clock.set("2026-11-30T15:40:00Z");
+    const before = (await stays(server)).data;
+
+    for (const [start, end, pointers] of [
+      ["2026-11-30T10:30:00Z", "2026-11-30T11:00:00Z", ["#/start"]],
+      ["2026-11-30T10:00:00Z", "2026-11-30T11:00:00.5Z", ["#/end"]],
+      ["2026-11-30T10:00:00.0001Z", "2026-11-30T11:00:00+00:30", ["#/start", "#/end"]],
+      ["2016-12-31T23:00:00Z", "2017-01-01T01:00:00Z", ["#/start"]],
+      ["2026-11-30T10:00:00Z", "2026-11-30T10:00:00Z", ["#/end"]],
+      ["2026-11-30T10:00:00Z", "2026-11-30T09:00:00Z", ["#/end"]],
+      ["2026-11-30", "2026-11-30T09:00:00Z", ["#/start"]],
+    ] as const) {
+      const rejected = await correct(server, city.id, start, end);
+      expect(rejected.response.status).toBe(400);
+      expect(errorPointers(rejected.error)).toEqual([...pointers]);
+    }
+
+    const unknown = await correct(
+      server,
+      Bun.randomUUIDv7(),
+      "2026-11-30T10:00:00Z",
+      "2026-11-30T11:00:00Z",
+    );
+    expect(unknown.response.status).toBe(422);
+    expect(errorPointers(unknown.error)).toEqual(["#/city_id"]);
+
+    const future = await correct(server, city.id, "2026-11-30T15:00:00Z", "2026-11-30T17:00:00Z");
+    expect(future.response.status).toBe(422);
+    expect(future.error).toMatchObject({
+      errors: [
+        {
+          pointer: "#/end",
+          detail: "Must be at most the end of the current hour, 2026-11-30T16:00:00Z.",
+        },
+      ],
+    });
+    expect((await stays(server)).data).toEqual(before);
+  });
+});
+
 test("returns the contract's 500 for the Weather routes when the database fails", async () => {
   const client = new SQL(Bun.env.DATABASE_URL!);
   await client.close();
@@ -248,6 +406,7 @@ test("returns the contract's 500 for the Weather routes when the database fails"
     ["GET", "/weather/cities"],
     ["GET", "/weather/stays"],
     ["POST", "/weather/city-change"],
+    ["POST", "/weather/city-corrections"],
   ] as const) {
     const response = await fetch(new URL(path, server.url), {
       method,

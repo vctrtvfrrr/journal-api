@@ -36,9 +36,8 @@ export const weatherStays = pgTable(
   "weather_stays",
   {
     start: timestamp({ withTimezone: true }).primaryKey(),
-    city_id: uuid()
-      .notNull()
-      .references(() => weatherCities.id),
+    // Null marks hours without a city between or after Stays, as a correction can leave them.
+    city_id: uuid().references(() => weatherCities.id),
   },
   (table) => [
     check(

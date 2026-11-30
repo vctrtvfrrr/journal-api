@@ -1,0 +1,25 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a8097556-0b0a-4b6a-86af-5ec7a0d657c0",
+  "prevIds": ["2a151ce6-9aee-4d22-930c-d49ab1f3b08f"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "weather_stays", "city_id"],
+      "writes": ["s|colprop|public.weather_stays.city_id.notNull"],
+      "reads": ["n|tbl|public.weather_stays", "n|sch|public", "n|col|public.weather_stays.city_id"],
+      "sqlHash": "54af69339aa453bd"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"weather_stays\",\"city_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

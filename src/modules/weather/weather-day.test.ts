@@ -441,3 +441,164 @@ test("starts a day crossing time zones at the midnight of the city that covers i
     expect(crossing.hours[7]!.city).toEqual(after);
   });
 });
+
+async function cityNamed(server: TestServer, place: Place) {
+  const { data } = await server.api.GET("/weather/cities", {
+    params: { query: { q: place.name } },
+  });
+  return data!.find(({ name }) => name === place.name)!;
+}
+
+function correct(server: TestServer, city_id: string, start: string, end: string) {
+  return server.api.POST("/weather/city-corrections", { body: { city_id, start, end } });
+}
+
+/** Finds the hour in the day of its UTC date or one of its neighbours. */
+async function hourStarting(server: TestServer, start: string) {
+  const date = Date.parse(start);
+  for (const offset of [0, -24 * HOUR, 24 * HOUR]) {
+    const found = (await day(server, iso(date + offset).slice(0, 10))).hours.find(
+      (hour) => hour.start === start,
+    );
+    if (found) return found;
+  }
+  throw new Error(`No day has the hour ${start}.`);
+}
+
+function requestsFor(server: TestServer, source: Source, place: Place) {
+  return weatherRequests(server, source).filter(
+    (url) => url.searchParams.get("latitude") === String(place.latitude),
+  );
+}
+
+test("refetches corrected hours under the new city: archive when consolidable, forecast otherwise", async () => {
+  await withServer(async (server) => {
+    const home = await moveTo(server, joinville, "2026-11-20T09:40:00Z");
+    server.clock.set("2026-11-30T15:40:00Z");
+    await server.runWeatherCycle();
+    const trip = await cityNamed(server, newYork);
+    const consolidable = "2026-11-30T02:00:00.000Z";
+    const recent = "2026-11-30T05:00:00.000Z";
+    const untouched = "2026-11-30T12:00:00.000Z";
+    expect(await hourStarting(server, consolidable)).toMatchObject({ status: "observed" });
+    expect(await hourStarting(server, recent)).toMatchObject({ status: "forecast" });
+
+    await correct(server, trip.id, "2026-11-29T10:00:00Z", "2026-11-30T12:00:00Z");
+    for (const hour of [
+      consolidable,
+      recent,
+      "2026-11-29T10:00:00.000Z",
+      "2026-11-30T11:00:00.000Z",
+    ]) {
+      expect(await hourStarting(server, hour)).toMatchObject({
+        city: trip,
+        status: "pending",
+        values: null,
+      });
+    }
+    expect(await hourStarting(server, "2026-11-29T09:00:00.000Z")).toMatchObject({
+      city: home,
+      status: "observed",
+    });
+    expect(await hourStarting(server, untouched)).toMatchObject({
+      city: home,
+      status: "forecast",
+    });
+
+    server.openMeteo.requests.length = 0;
+    await server.runWeatherCycle();
+    expect(await hourStarting(server, consolidable)).toMatchObject({
+      city: trip,
+      status: "observed",
+      values: observedValues(consolidable),
+    });
+    expect(await hourStarting(server, recent)).toMatchObject({
+      city: trip,
+      status: "forecast",
+      values: forecastValues(recent),
+    });
+    expect(
+      requestsFor(server, "archive", newYork).map((url) => [
+        url.searchParams.get("start_date"),
+        url.searchParams.get("end_date"),
+      ]),
+    ).toEqual([["2026-11-29", "2026-11-30"]]);
+    const [forecast] = requestsFor(server, "forecast", newYork);
+    expect(forecast!.searchParams.get("start_hour")).toBe("2026-11-30T03:00");
+    expect(forecast!.searchParams.get("end_hour")).toBe("2026-11-30T12:00");
+    expect(requestsFor(server, "archive", joinville)).toEqual([]);
+  });
+});
+
+test("never brings back the old city when a fetch started before a correction ends after it", async () => {
+  await withServer(async (server) => {
+    await moveTo(server, joinville, "2026-11-20T09:40:00Z");
+    server.clock.set("2026-11-30T15:40:00Z");
+    const trip = await cityNamed(server, newYork);
+
+    const provider = weatherProvider();
+    let fetched!: () => void;
+    const fetching = new Promise<void>((resolve) => (fetched = resolve));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    server.openMeteo.respondWith(async (url) => {
+      if (url.hostname.startsWith("archive")) {
+        fetched();
+        await released;
+      }
+      return provider(url);
+    });
+
+    const cycle = server.runWeatherCycle();
+    await fetching;
+    await correct(server, trip.id, "2026-11-25T00:00:00Z", "2026-11-26T00:00:00Z");
+    release();
+    await cycle;
+
+    const corrected = "2026-11-25T12:00:00.000Z";
+    expect(await hourStarting(server, corrected)).toMatchObject({
+      city: trip,
+      status: "pending",
+      values: null,
+    });
+    expect(await hourStarting(server, "2026-11-26T12:00:00.000Z")).toMatchObject({
+      status: "observed",
+    });
+
+    server.openMeteo.respondWith(provider);
+    await server.runWeatherCycle();
+    expect(await hourStarting(server, corrected)).toMatchObject({
+      city: trip,
+      status: "observed",
+      values: observedValues(corrected),
+    });
+  });
+});
+
+test("groups the archive requests of a month-long correction by city and two-week range", async () => {
+  await withServer(async (server) => {
+    await moveTo(server, joinville, "2026-09-20T09:40:00Z");
+    server.clock.set("2026-11-30T15:40:00Z");
+    await server.runWeatherCycle();
+    const trip = await cityNamed(server, newYork);
+
+    await correct(server, trip.id, "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z");
+    server.openMeteo.requests.length = 0;
+    await server.runWeatherCycle();
+
+    expect(
+      requestsFor(server, "archive", newYork).map((url) => [
+        url.searchParams.get("start_date"),
+        url.searchParams.get("end_date"),
+      ]),
+    ).toEqual([
+      ["2026-10-01", "2026-10-14"],
+      ["2026-10-15", "2026-10-28"],
+      ["2026-10-29", "2026-11-01"],
+    ]);
+    expect(requestsFor(server, "archive", joinville)).toEqual([]);
+    for (const hour of (await day(server, "2026-10-15")).hours) {
+      expect(hour).toMatchObject({ city: trip, status: "observed" });
+    }
+  });
+});
