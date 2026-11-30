@@ -112,7 +112,7 @@ export async function withPooledServer(run: (server: TestServer) => Promise<void
   try {
     await serveTest(db, pool, run);
   } finally {
-    await pool`TRUNCATE tasks, notes, notebooks, devices, weather_hours, weather_stays, weather_cities`;
+    await pool`TRUNCATE tasks, notes, notebooks, devices, weather_hours, weather_stays, weather_cities, google_connections, google_oauth_requests, calendars, calendar_events, calendar_event_creations`;
     await pool`DELETE FROM projects WHERE id <> ${INBOX_ID}`;
   }
 }
