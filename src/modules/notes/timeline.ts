@@ -140,7 +140,7 @@ function beyond(direction: Direction, key: TimelineKey): SQL {
 }
 
 // Sorts after every Note dated up to the last minute of `to` and before every later Note,
-// so `to` works as the anchor of a first page and the Timeline can page up past it.
+// so `to` works as the anchor of a first page and the Notes Timeline can page up past it.
 function keyAfterLastMinuteOf(to: StoredDate): TimelineKey {
   return {
     date: lastMinuteOf(to),

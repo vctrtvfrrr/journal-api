@@ -12,7 +12,7 @@ const DAY_MS = 24 * HOUR_MS;
 // UTC+14 is the earliest local midnight, so no hour before this has reached a date.
 const MAX_AHEAD_OF_UTC = 14 * HOUR_MS;
 
-/** Returns the day, or `undefined` when `date` is neither `today` nor an existing date. */
+/** Returns the Weather Day, or `undefined` when `date` is neither `today` nor an existing date. */
 export async function weatherDay(
   db: BunSQLDatabase,
   clock: Clock,
