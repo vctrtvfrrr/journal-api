@@ -34,6 +34,16 @@ export function touchRhythm(tx: RhythmTransaction, id: string, clock: Clock) {
   return tx.update(rhythms).set({ updated_at: clock.now() }).where(eq(rhythms.id, id));
 }
 
+export async function rhythmStartsOn(tx: RhythmTransaction, id: string) {
+  const [first] = await tx
+    .select({ starts_on: rhythmVersions.starts_on })
+    .from(rhythmVersions)
+    .where(eq(rhythmVersions.rhythm_id, id))
+    .orderBy(rhythmVersions.starts_on)
+    .limit(1);
+  return first!.starts_on;
+}
+
 export function versionResponse(row: typeof rhythmVersions.$inferSelect): Schema<"RhythmVersion"> {
   return {
     starts_on: row.starts_on,

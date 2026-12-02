@@ -7,10 +7,10 @@ import type { Routes } from "../../http/routing";
 import type { Clock } from "../../lib/clock";
 import {
   catalogSizeError,
+  parseRhythmId,
   rejectedConfiguration,
   rhythmChanges,
   rhythmDate,
-  rhythmId,
   rhythmInput,
   versionFieldsFor,
   versionInput,
@@ -28,11 +28,6 @@ import { rhythms, rhythmValues, rhythmVersions } from "./rhythms.table";
 export { rhythmId } from "./rhythm-input";
 
 const readSnapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
-
-function parseRhythmId(value: unknown) {
-  const id = rhythmId.safeParse(value);
-  return id.success ? id.data : problem(400, "Rhythm ID must be a UUIDv7.");
-}
 
 function parseVersionDate(value: unknown) {
   const date = rhythmDate.safeParse(value);

@@ -11,6 +11,12 @@ import {
 } from "./rhythms.table";
 
 export const rhythmId = z.uuidv7().transform((id) => id.toLowerCase());
+
+export function parseRhythmId(value: unknown) {
+  const id = rhythmId.safeParse(value);
+  return id.success ? id.data : problem(400, "Rhythm ID must be a UUIDv7.");
+}
+
 export const rhythmDate = z
   .string()
   .refine(
