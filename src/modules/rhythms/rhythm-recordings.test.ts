@@ -23,14 +23,25 @@ test("a script and browser replace and clear the same Counter Entry", () =>
     });
     const params = { path: { id: rhythm!.id, date } };
     const browser = cookieClientFor((await loginWithCookie()).token);
+    const currentEntry = async () => {
+      const { data, response } = await api.GET("/rhythm-days/{date}", {
+        params: { path: { date } },
+      });
+      expect(response.status).toBe(200);
+      return data!.items.find(({ id }) => id === rhythm!.id)!.entry;
+    };
 
     const three = { type: "counter", amount: 3 } as const;
     const two = { type: "counter", amount: 2 } as const;
     expect((await api.PUT(entryPath, { params, body: three })).data).toEqual({ date, ...three });
+    expect(await currentEntry()).toEqual({ date, ...three });
     expect((await browser.PUT(entryPath, { params, body: two })).data).toEqual({ date, ...two });
+    expect(await currentEntry()).toEqual({ date, ...two });
     expect((await api.PUT(entryPath, { params, body: three })).data).toEqual({ date, ...three });
+    expect(await currentEntry()).toEqual({ date, ...three });
     expect((await api.PUT(entryPath, { params, body: three })).data).toEqual({ date, ...three });
     expect((await api.DELETE(entryPath, { params })).response.status).toBe(204);
+    expect(await currentEntry()).toBeNull();
     expect((await browser.DELETE(entryPath, { params })).response.status).toBe(404);
   }));
 

@@ -13,6 +13,7 @@ import { healthRoutes } from "./modules/health/health.routes";
 import { notebookRoutes } from "./modules/notebooks/notebooks.routes";
 import { noteRoutes } from "./modules/notes/notes.routes";
 import { projectRoutes } from "./modules/projects/projects.routes";
+import { rhythmDayRoutes } from "./modules/rhythms/rhythm-day.routes";
 import { rhythmLifecycleRoutes } from "./modules/rhythms/rhythm-lifecycle.routes";
 import { rhythmRecordingRoutes } from "./modules/rhythms/rhythm-recordings.routes";
 import { rhythmRoutes } from "./modules/rhythms/rhythms.routes";
@@ -86,6 +87,7 @@ export function appRoutes(
     ...auth.guardAll({
       ...projectRoutes(db),
       ...rhythmRoutes(db, weather.clock),
+      ...rhythmDayRoutes(db, weather.clock),
       ...rhythmLifecycleRoutes(db, weather.clock),
       ...rhythmRecordingRoutes(db, weather.clock),
       ...taskRoutes(db),
