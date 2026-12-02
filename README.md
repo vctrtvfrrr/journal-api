@@ -108,6 +108,39 @@ Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY
 
 The OpenAPI 3.1 contract for these endpoints lives in the `journal-spec` repository, checked out as the `spec` submodule: [`spec/openapi.yaml`](spec/openapi.yaml).
 
+### Record Rhythms from scripts
+
+To get a Device token, send `POST /devices` with `token_delivery` set to `body`.
+Send the token in `Authorization: Bearer <token>` on each recording request.
+Set `Contract-Version` to the version your script uses. The examples use `0.12.0`.
+
+Set `API_URL` to the API base URL and `DEVICE_TOKEN` to the Device token.
+Set `RHYTHM_ID` to a Counter Rhythm ID from `GET /rhythms`.
+Set `DATE` to a Civil Date in `YYYY-MM-DD` form.
+
+```bash
+curl --fail-with-body -X PUT "$API_URL/rhythms/$RHYTHM_ID/entries/$DATE" \
+  -H "Authorization: Bearer $DEVICE_TOKEN" \
+  -H "Contract-Version: 0.12.0" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"counter","amount":3}'
+
+curl --fail-with-body -X DELETE "$API_URL/rhythms/$RHYTHM_ID/entries/$DATE" \
+  -H "Authorization: Bearer $DEVICE_TOKEN" \
+  -H "Contract-Version: 0.12.0"
+```
+
+To set a Rhythm Note, use `PUT /rhythms/{id}/notes/{date}` with the same headers and a body such as
+`{"text":"Walked with a sore knee"}`. To remove it, use `DELETE /rhythms/{id}/notes/{date}`.
+
+Scripts and interactive clients share the same Entry and Note records. Each PUT replaces the whole record and
+returns the stored value. Repeating a PUT after another client edits the record restores the value from the
+repeated request. DELETE clears the specified record and returns 204. If the record is already absent, DELETE
+returns 404.
+
+You can record from the Rhythm's start date through today. The API uses the time zone of the city for the
+current hour in the City Timeline. If that hour has no city, the API uses UTC.
+
 ## Run the integration tests
 
 Start the local PostgreSQL service and set `DATABASE_URL` as shown above. Then run `bun test`.
