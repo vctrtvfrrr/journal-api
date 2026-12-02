@@ -16,6 +16,7 @@ import { projectRoutes } from "./modules/projects/projects.routes";
 import { rhythmDayRoutes } from "./modules/rhythms/rhythm-day.routes";
 import { rhythmLifecycleRoutes } from "./modules/rhythms/rhythm-lifecycle.routes";
 import { rhythmRecordingRoutes } from "./modules/rhythms/rhythm-recordings.routes";
+import { rhythmReportRoutes } from "./modules/rhythms/rhythm-report.routes";
 import { rhythmRoutes } from "./modules/rhythms/rhythms.routes";
 import { taskRoutes } from "./modules/tasks/tasks.routes";
 import { openMeteoClient } from "./modules/weather/open-meteo";
@@ -88,6 +89,7 @@ export function appRoutes(
       ...projectRoutes(db),
       ...rhythmRoutes(db, weather.clock),
       ...rhythmDayRoutes(db, weather.clock),
+      ...rhythmReportRoutes(db),
       ...rhythmLifecycleRoutes(db, weather.clock),
       ...rhythmRecordingRoutes(db, weather.clock),
       ...taskRoutes(db),

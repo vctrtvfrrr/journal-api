@@ -211,8 +211,17 @@ export class RhythmProjection {
     return target === null ? null : meetsTarget(version.direction, value, target);
   }
 
+  private versionAt(date: CivilDate) {
+    return this.versions.findLast(({ startsOn }) => compare(startsOn, date) <= 0);
+  }
+
+  nominallyScheduled(date: CivilDate) {
+    const version = this.versionAt(date) ?? this.versions[0]!;
+    return matchesSchedule(version.version.schedule, date);
+  }
+
   day(date: CivilDate) {
-    const effective = this.versions.findLast(({ startsOn }) => compare(startsOn, date) <= 0);
+    const effective = this.versionAt(date);
     if (!effective) return;
     const { version } = effective;
     const key = date.toString();
