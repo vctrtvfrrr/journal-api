@@ -1,9 +1,4 @@
 import { expect, test } from "bun:test";
-import { SQL } from "bun";
-import { drizzle } from "drizzle-orm/bun-sql/postgres";
-import { masterPasswordHash } from "../../config";
-import { serve } from "../../server";
-import { contractClient } from "../../../test/contract";
 import { withPooledServer, withServer } from "../../../test/api";
 
 test("creates a Scale and resolves its initial Target to the selected level", () =>
@@ -213,7 +208,7 @@ test("deletes an empty Rhythm with its catalog and versions", () =>
     expect((await api.GET("/rhythms/{id}", { params })).response.status).toBe(404);
   }));
 
-test("a recording protects the Rhythm and its effective start", () =>
+test("a Rhythm Entry protects the Rhythm and its effective start", () =>
   withServer(async ({ api, sql }) => {
     const { data } = await api.POST("/rhythms", { body: rhythmBody });
     const id = data!.id;
@@ -338,27 +333,20 @@ test("requires JSON bodies for Rhythm configuration writes", () =>
     ).toBe(415);
   }));
 
-test("returns the contract's 500 on database failure for each Rhythm configuration route", async () => {
-  const client = new SQL(Bun.env.DATABASE_URL!);
-  await client.close();
-  using server = serve(drizzle({ client }), {
-    passwordHash: masterPasswordHash(),
-    hostname: "127.0.0.1",
-    port: 0,
-  });
-  const api = contractClient(server.url.href.replace(/\/$/, ""), {
-    authorization: "Bearer jrnl_any",
-  });
-  expect((await api.GET("/rhythms")).response.status).toBe(500);
-  expect((await api.POST("/rhythms", { body: rhythmBody })).response.status).toBe(500);
-  expect((await api.GET("/rhythms/{id}", byId)).response.status).toBe(500);
-  expect((await api.PATCH("/rhythms/{id}", { ...byId, body: {} })).response.status).toBe(500);
-  expect((await api.DELETE("/rhythms/{id}", byId)).response.status).toBe(500);
-  expect(
-    (await api.PUT("/rhythms/{id}/versions/{starts_on}", { ...byVersion, body: {} })).response
-      .status,
-  ).toBe(500);
-  expect((await api.DELETE("/rhythms/{id}/versions/{starts_on}", byVersion)).response.status).toBe(
-    500,
-  );
-});
+test("returns the contract's 500 on database failure for each Rhythm configuration route", () =>
+  withServer(async ({ api, sql }) => {
+    await sql`ALTER TABLE rhythms RENAME TO unavailable_rhythms`;
+
+    expect((await api.GET("/rhythms")).response.status).toBe(500);
+    expect((await api.POST("/rhythms", { body: rhythmBody })).response.status).toBe(500);
+    expect((await api.GET("/rhythms/{id}", byId)).response.status).toBe(500);
+    expect((await api.PATCH("/rhythms/{id}", { ...byId, body: {} })).response.status).toBe(500);
+    expect((await api.DELETE("/rhythms/{id}", byId)).response.status).toBe(500);
+    expect(
+      (await api.PUT("/rhythms/{id}/versions/{starts_on}", { ...byVersion, body: {} })).response
+        .status,
+    ).toBe(500);
+    expect(
+      (await api.DELETE("/rhythms/{id}/versions/{starts_on}", byVersion)).response.status,
+    ).toBe(500);
+  }));

@@ -1,10 +1,6 @@
 import { expect, test } from "bun:test";
-import { SQL } from "bun";
-import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { withPooledServer, withServer } from "../../../test/api";
-import { contractClient, type ContractClient } from "../../../test/contract";
-import { masterPasswordHash } from "../../config";
-import { serve } from "../../server";
+import type { ContractClient } from "../../../test/contract";
 
 const walk = { name: "Walk", kind: "check", starts_on: "2026-11-30" } as const;
 const decemberPause = { starts_on: "2026-12-10", ends_on: "2026-12-20" };
@@ -294,16 +290,9 @@ test("requires JSON bodies on lifecycle POSTs", () =>
     ]);
   }));
 
-test("returns 500 for database failures on every lifecycle route", async () => {
-  const client = new SQL(Bun.env.DATABASE_URL!);
-  await client.close();
-  using server = serve(drizzle({ client }), {
-    passwordHash: masterPasswordHash(),
-    hostname: "127.0.0.1",
-    port: 0,
-  });
-  await expectLifecycleStatus(
-    contractClient(server.url.href.replace(/\/$/, ""), { authorization: "Bearer jrnl_any" }),
-    500,
-  );
-});
+test("returns 500 for database failures on every lifecycle route", () =>
+  withServer(async ({ api, sql }) => {
+    await sql`ALTER TABLE rhythms RENAME TO unavailable_rhythms`;
+
+    await expectLifecycleStatus(api, 500);
+  }));

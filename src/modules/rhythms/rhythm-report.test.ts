@@ -1,15 +1,7 @@
 import { expect, test } from "bun:test";
-import { SQL } from "bun";
-import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { contractVersion, withServer } from "../../../test/api";
-import {
-  contractClient,
-  type ContractClient,
-  expectContractResponse,
-} from "../../../test/contract";
-import { masterPasswordHash } from "../../config";
+import { type ContractClient, expectContractResponse } from "../../../test/contract";
 import type { Schema } from "../../http/json";
-import { serve } from "../../server";
 
 const reportPath = "/rhythms/{id}/report";
 
@@ -46,7 +38,7 @@ async function record(
   expect(response.response.status).toBe(200);
 }
 
-test("reports expected dates for a schedule alone and excludes Entries outside the range", () =>
+test("reports expected dates for a schedule alone and excludes Rhythm Entries outside the range", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-31T12:00:00Z");
     const { id } = await createRhythm(api, {
@@ -317,7 +309,7 @@ test("counts off-schedule practice toward the combined Direction even when its o
     ]);
   }));
 
-test("Scale reports the ordered distribution and daily comparison, including an expected date without an Entry", () =>
+test("Scale reports the ordered distribution and daily comparison, including an expected date without a Rhythm Entry", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-04T12:00:00Z");
     const { id, values } = await createRhythm(api, {
@@ -471,23 +463,16 @@ test("a report requires valid dates and granularity, an existing Rhythm, and a D
     expect((await clientFor().GET(reportPath, { params })).response.status).toBe(401);
   }));
 
-test("the report returns the contract's 500 on database failure", async () => {
-  const client = new SQL(Bun.env.DATABASE_URL!);
-  await client.close();
-  using server = serve(drizzle({ client }), {
-    passwordHash: masterPasswordHash(),
-    hostname: "127.0.0.1",
-    port: 0,
-  });
-  const api = contractClient(server.url.href.replace(/\/$/, ""), {
-    authorization: "Bearer jrnl_any",
-  });
-  const params = {
-    path: { id: Bun.randomUUIDv7() },
-    query: { from: "2026-12-01", to: "2026-12-31", granularity: "month" as const },
-  };
-  expect((await api.GET(reportPath, { params })).response.status).toBe(500);
-});
+test("the report returns the contract's 500 on database failure", () =>
+  withServer(async ({ api, sql }) => {
+    await sql`ALTER TABLE rhythms RENAME TO unavailable_rhythms`;
+
+    const params = {
+      path: { id: Bun.randomUUIDv7() },
+      query: { from: "2026-12-01", to: "2026-12-31", granularity: "month" as const },
+    };
+    expect((await api.GET(reportPath, { params })).response.status).toBe(500);
+  }));
 
 test("report subperiods clip a Target Period change while keeping each original calendar denominator", () =>
   withServer(async ({ api, clock }) => {
@@ -528,5 +513,23 @@ test("report subperiods clip a Target Period change while keeping each original 
           evaluation: { direction: "good", done: 1, threshold: 3, met: false },
         },
       ],
+    });
+  }));
+
+test("the last representable ISO week keeps all seven nominal days in Reports", () =>
+  withServer(async ({ api }) => {
+    const { id } = await createRhythm(api, {
+      name: "Walk",
+      kind: "check",
+      starts_on: "9999-12-01",
+      version: { target: 7, target_period: "week" },
+    });
+    const report = await readReport(api, id, "9999-12-27", "9999-12-31", "week");
+    expect(report.buckets[0]?.subperiods[0]).toMatchObject({
+      starts_on: "9999-12-27",
+      ends_on: "9999-12-31",
+      eligible_days: 5,
+      nominal_days: 7,
+      evaluation: { threshold: 5 },
     });
   }));

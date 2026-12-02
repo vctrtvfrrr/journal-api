@@ -1,11 +1,7 @@
 import { expect, test } from "bun:test";
-import { SQL } from "bun";
-import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { withPooledServer, withServer } from "../../../test/api";
-import { contractClient, type ContractClient } from "../../../test/contract";
-import { masterPasswordHash } from "../../config";
+import type { ContractClient } from "../../../test/contract";
 import type { Schema } from "../../http/json";
-import { serve } from "../../server";
 
 const dayPath = "/rhythm-days/{date}";
 const date = "2026-12-03";
@@ -96,7 +92,7 @@ test("scheduled dates include month-end fallback and controls remain available o
     expect(scheduled.items).toMatchObject([{ id: rhythm.id }]);
   }));
 
-test("End takes precedence over Pause and a Note alone keeps a Rhythm visible", () =>
+test("End takes precedence over Pause and a Rhythm Note alone keeps a Rhythm visible", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-31T12:00:00Z");
     const { id } = await createRhythm(api, {
@@ -151,7 +147,7 @@ test("End takes precedence over Pause and a Note alone keeps a Rhythm visible", 
     });
   }));
 
-test("daily ceilings compare an empty control as zero without manufacturing an Entry", () =>
+test("daily ceilings compare an empty control as zero without manufacturing a Rhythm Entry", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-03T12:00:00Z");
     const check = await createRhythm(api, {
@@ -368,7 +364,7 @@ test("weekly ceilings compare Check zero and exact Counter thousandths", () =>
     });
   }));
 
-test("weekly progress counts active off-schedule practice and excludes Pause and End Entries", () =>
+test("weekly progress counts active off-schedule practice and excludes Rhythm Entries during Pause and End", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-06T12:00:00Z");
     const { id } = await createRhythm(api, {
@@ -411,7 +407,37 @@ test("weekly progress counts active off-schedule practice and excludes Pause and
     }
   }));
 
-test("reads Tag Marks and their Entry from the same database snapshot", () =>
+test("the last representable ISO week shows only realized Daily progress", () =>
+  withServer(async ({ api, clock }) => {
+    clock.set("9999-12-31T12:00:00Z");
+    const { response, data: rhythm } = await api.POST("/rhythms", {
+      body: {
+        name: "Walk",
+        kind: "check",
+        starts_on: "9999-12-01",
+        version: { target: 7, target_period: "week" },
+      },
+    });
+    expect(response.status).toBe(201);
+    const date = "9999-12-31";
+    const entry = await api.PUT("/rhythms/{id}/entries/{date}", {
+      params: { path: { id: rhythm!.id, date } },
+      body: { type: "check" },
+    });
+    expect(entry.response.status).toBe(200);
+
+    const day = await readDay(api, date);
+    expect(day.items.find((item) => item.id === rhythm!.id)?.progress).toEqual({
+      period: "week",
+      starts_on: "9999-12-27",
+      ends_on: date,
+      done: 1,
+      target: null,
+      met: null,
+    });
+  }));
+
+test("reads Tag Marks and their Rhythm Entry from the same database snapshot", () =>
   withPooledServer(async ({ api, clock }) => {
     clock.set("2026-12-03T12:00:00Z");
     const rhythm = await createRhythm(api, {
@@ -455,16 +481,9 @@ test("reads reject invalid Civil Dates and require a Device", () =>
     );
   }));
 
-test("Rhythm Day returns the contract's 500 on database failure", async () => {
-  const client = new SQL(Bun.env.DATABASE_URL!);
-  await client.close();
-  using server = serve(drizzle({ client }), {
-    passwordHash: masterPasswordHash(),
-    hostname: "127.0.0.1",
-    port: 0,
-  });
-  const api = contractClient(server.url.href.replace(/\/$/, ""), {
-    authorization: "Bearer jrnl_any",
-  });
-  expect((await api.GET(dayPath, { params: { path: { date } } })).response.status).toBe(500);
-});
+test("Rhythm Day returns the contract's 500 on database failure", () =>
+  withServer(async ({ api, sql }) => {
+    await sql`ALTER TABLE rhythms RENAME TO unavailable_rhythms`;
+
+    expect((await api.GET(dayPath, { params: { path: { date } } })).response.status).toBe(500);
+  }));

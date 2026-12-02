@@ -1,16 +1,12 @@
 import { expect, test } from "bun:test";
-import { SQL } from "bun";
-import { drizzle } from "drizzle-orm/bun-sql/postgres";
 import { contractVersion, errorPointers, withPooledServer, withServer } from "../../../test/api";
-import { contractClient, expectContractResponse } from "../../../test/contract";
-import { masterPasswordHash } from "../../config";
+import { expectContractResponse } from "../../../test/contract";
 import type { Schema } from "../../http/json";
-import { serve } from "../../server";
 
 const date = "2026-12-03";
 const entryPath = "/rhythms/{id}/entries/{date}";
 
-test("a script and browser replace and clear the same Counter Entry", () =>
+test("a script and browser replace and clear the same Counter Rhythm Entry", () =>
   withServer(async ({ api, clock, cookieClientFor, loginWithCookie }) => {
     clock.set("2026-12-03T12:00:00Z");
     const { data: rhythm } = await api.POST("/rhythms", {
@@ -49,7 +45,7 @@ const notePath = "/rhythms/{id}/notes/{date}";
 const check = { type: "check" } as const;
 const note = { text: "Walked with a sore knee" };
 
-test("a Rhythm Note can be replaced independently of its Entry", () =>
+test("a Rhythm Note can be replaced independently of its Rhythm Entry", () =>
   withServer(async ({ api, clock, cookieClientFor, loginWithCookie }) => {
     clock.set("2026-12-03T12:00:00Z");
     const { data: rhythm } = await api.POST("/rhythms", {
@@ -68,7 +64,7 @@ test("a Rhythm Note can be replaced independently of its Entry", () =>
     expect((await api.DELETE(notePath, { params })).response.status).toBe(404);
   }));
 
-test("recording writes use the City Timeline at the current hour and fall back to UTC in a gap", () =>
+test("Rhythm Entry and Rhythm Note writes use the City Timeline at the current hour and fall back to UTC in a gap", () =>
   withServer(async ({ api, clock, openMeteo }) => {
     clock.set("2026-12-03T00:30:00Z");
     const { data: rhythm } = await api.POST("/rhythms", {
@@ -121,7 +117,7 @@ test("recording writes use the City Timeline at the current hour and fall back t
     expect((await api.PUT(notePath, { params: utc, body: note })).response.status).toBe(200);
   }));
 
-test("Entries and Notes can be recorded during a Pause or End", () =>
+test("Rhythm Entries and Rhythm Notes can be recorded during a Pause or End", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-03T12:00:00Z");
     const { data: rhythm } = await api.POST("/rhythms", {
@@ -144,7 +140,7 @@ test("Entries and Notes can be recorded during a Pause or End", () =>
     }
   }));
 
-test("replacing a Tag Entry replaces all of its Marks and frees unused values", () =>
+test("replacing a Tag Rhythm Entry replaces all of its Marks and frees unused values", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-03T12:00:00Z");
     const { data: rhythm } = await api.POST("/rhythms", {
@@ -178,7 +174,7 @@ test("replacing a Tag Entry replaces all of its Marks and frees unused values", 
     expect((await api.DELETE("/rhythms/{id}", { params: rhythmParams })).response.status).toBe(204);
   }));
 
-test("validates Entry shapes separately from Kind and catalog membership", () =>
+test("validates Rhythm Entry shapes separately from Kind and catalog membership", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-03T12:00:00Z");
     const { data: rhythm } = await api.POST("/rhythms", {
@@ -219,7 +215,7 @@ test("validates Entry shapes separately from Kind and catalog membership", () =>
     }
   }));
 
-test("Scale Entries use levels from their own Rhythm", () =>
+test("Scale Rhythm Entries use levels from their own Rhythm", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-03T12:00:00Z");
     const { data: rhythm } = await api.POST("/rhythms", {
@@ -237,7 +233,7 @@ test("Scale Entries use levels from their own Rhythm", () =>
     expect(result.data).toEqual({ date, type: "scale", level_id });
   }));
 
-test("Counter Entries accept decimals at the contract precision", () =>
+test("Counter Rhythm Entries accept decimals at the contract precision", () =>
   withServer(async ({ api, clock }) => {
     clock.set("2026-12-03T12:00:00Z");
     const { data: rhythm } = await api.POST("/rhythms", {
@@ -260,7 +256,7 @@ test("Counter Entries accept decimals at the contract precision", () =>
     }
   }));
 
-test("recording writes serialize with Rhythm deletion and moving the start later", () =>
+test("Rhythm Entry and Rhythm Note writes serialize with Rhythm deletion and moving the start later", () =>
   withPooledServer(async ({ api, clock }) => {
     clock.set("2026-12-03T12:00:00Z");
     for (const write of ["entry", "note"] as const) {
@@ -304,7 +300,7 @@ test("recording writes serialize with Rhythm deletion and moving the start later
 const missingId = "0190f3a2-7c1e-7b3d-9a4f-2c8e5d6b1a90";
 const missing = { params: { path: { id: missingId, date } } };
 
-test("recording writes require a Device and reject cross-site cookie authentication", () =>
+test("Rhythm Entry and Rhythm Note writes require a Device and reject cross-site cookie authentication", () =>
   withServer(async ({ clientFor, cookieClientFor, loginWithCookie }) => {
     const { token } = await loginWithCookie();
     for (const [api, status] of [
@@ -318,7 +314,7 @@ test("recording writes require a Device and reject cross-site cookie authenticat
     }
   }));
 
-test("recording writes validate paths and require an existing Rhythm", () =>
+test("Rhythm Entry and Rhythm Note writes validate paths and require an existing Rhythm", () =>
   withServer(async ({ api }) => {
     const invalid = { params: { path: { id: missingId, date: "2026-02-29" } } };
     const headers = { "content-type": "text/plain" };
@@ -336,7 +332,7 @@ test("recording writes validate paths and require an existing Rhythm", () =>
     expect((await api.PUT(notePath, { ...missing, body: note })).response.status).toBe(404);
   }));
 
-test("recording writes reject unknown fields and blank or overlong Notes", () =>
+test("Rhythm Entry and Rhythm Note writes reject unknown fields and blank or overlong Rhythm Notes", () =>
   withServer(async ({ api, login, url }) => {
     const { token } = await login();
     const raw = await fetch(url(`/rhythms/${missingId}/entries/${date}`), {
@@ -361,19 +357,12 @@ test("recording writes reject unknown fields and blank or overlong Notes", () =>
     }
   }));
 
-test("all recording routes return the contract's 500 on database failure", async () => {
-  const client = new SQL(Bun.env.DATABASE_URL!);
-  await client.close();
-  using server = serve(drizzle({ client }), {
-    passwordHash: masterPasswordHash(),
-    hostname: "127.0.0.1",
-    port: 0,
-  });
-  const api = contractClient(server.url.href.replace(/\/$/, ""), {
-    authorization: "Bearer jrnl_any",
-  });
-  expect((await api.PUT(entryPath, { ...missing, body: check })).response.status).toBe(500);
-  expect((await api.DELETE(entryPath, missing)).response.status).toBe(500);
-  expect((await api.PUT(notePath, { ...missing, body: note })).response.status).toBe(500);
-  expect((await api.DELETE(notePath, missing)).response.status).toBe(500);
-});
+test("all Rhythm Entry and Rhythm Note routes return the contract's 500 on database failure", () =>
+  withServer(async ({ api, sql }) => {
+    await sql`ALTER TABLE rhythms RENAME TO unavailable_rhythms`;
+
+    expect((await api.PUT(entryPath, { ...missing, body: check })).response.status).toBe(500);
+    expect((await api.DELETE(entryPath, missing)).response.status).toBe(500);
+    expect((await api.PUT(notePath, { ...missing, body: note })).response.status).toBe(500);
+    expect((await api.DELETE(notePath, missing)).response.status).toBe(500);
+  }));

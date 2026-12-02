@@ -15,7 +15,9 @@ import {
 import { rhythmStartsOn, withLockedRhythm } from "./rhythm-store";
 import { rhythmToday } from "./rhythm-today";
 
-function parseRecordingKey(params: Record<string, string>) {
+type RecordingKey = { id: string; date: string };
+
+function parseRecordingKey(params: Record<string, string>): RecordingKey | Response {
   const id = parseRhythmId(params.id);
   if (id instanceof Response) return id;
   const date = rhythmDate.safeParse(params.date);
@@ -25,7 +27,7 @@ function parseRecordingKey(params: Record<string, string>) {
 
 export function rhythmRecordingRoutes(db: BunSQLDatabase, clock: Clock): Routes {
   function writeRecording(
-    { id, date }: { id: string; date: string },
+    { id, date }: RecordingKey,
     write: Parameters<typeof withLockedRhythm>[2],
   ) {
     return withLockedRhythm(db, id, async (tx, rhythm) => {

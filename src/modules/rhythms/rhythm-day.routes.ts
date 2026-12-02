@@ -32,12 +32,12 @@ export function rhythmDayRoutes(db: BunSQLDatabase, clock: Clock): Routes {
             let progress: Schema<"RhythmDayProgress"> | null = null;
             if (window && window.period !== "day") {
               const done = projection.qualifyingTotal(window.startsOn, date);
-              const target = window.partial ? null : targetValue(window.version, kind);
+              const clipped = window.nominalEnd.year > 9999;
+              const target = window.partial || clipped ? null : targetValue(window.version, kind);
               progress = {
                 period: window.period,
                 starts_on: window.nominalStart.toString(),
-                ends_on:
-                  window.nominalEnd.year > 9999 ? "9999-12-31" : window.nominalEnd.toString(),
+                ends_on: clipped ? "9999-12-31" : window.nominalEnd.toString(),
                 done: numericResponse(kind, done),
                 target: target === null ? null : numericResponse(kind, target),
                 met: target === null ? null : meetsTarget(direction, done, target),
