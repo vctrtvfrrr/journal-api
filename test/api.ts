@@ -126,7 +126,7 @@ export async function withPooledServer(
   try {
     await serveTest(db, pool, run, options);
   } finally {
-    await pool`TRUNCATE tasks, notes, notebooks, devices, weather_hours, weather_stays, weather_cities, google_connections, google_oauth_requests, calendars, calendar_events, calendar_event_creations`;
+    await pool`TRUNCATE rhythm_marks, rhythm_entries, rhythm_notes, rhythm_ended_periods, rhythm_pauses, rhythm_versions, rhythm_values, rhythms, tasks, notes, notebooks, devices, weather_hours, weather_stays, weather_cities, google_connections, google_oauth_requests, calendars, calendar_events, calendar_event_creations`;
     await pool`DELETE FROM projects WHERE id <> ${INBOX_ID}`;
   }
 }

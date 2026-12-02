@@ -12,7 +12,9 @@ import { originPolicy } from "./origin";
 const UNSUPPORTED = "tag:journal,2026:contract-version-unsupported";
 
 function concrete(path: string) {
-  return path.replaceAll(/\{[^}]+\}/g, Bun.randomUUIDv7());
+  return path.replaceAll(/\{([^}]+)\}/g, (_, parameter) =>
+    parameter === "date" || parameter === "starts_on" ? "2026-11-30" : Bun.randomUUIDv7(),
+  );
 }
 
 describe("contract", () => {

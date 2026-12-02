@@ -11,3 +11,4 @@ export {
   weatherHours,
   weatherStays,
 } from "../modules/weather/weather.table";
+export * from "../modules/rhythms/rhythms.table";

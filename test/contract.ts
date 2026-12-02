@@ -33,7 +33,7 @@ type WithoutContractVersion<P> = {
 
 export type ContractClient = ReturnType<typeof contractClient>;
 
-const ajv = new Ajv2020({ strict: false, allErrors: true });
+const ajv = new Ajv2020({ strict: false, allErrors: true, multipleOfPrecision: 3 });
 addFormats(ajv);
 ajv.addSchema({ ...contract, $id: "contract" });
 

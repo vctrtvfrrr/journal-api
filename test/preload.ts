@@ -10,7 +10,11 @@ function requiresCoverage(
   { path, operation }: ReturnType<typeof operations>[number],
   status: string,
 ) {
-  return status !== "500" || path.startsWith("/weather/") || operation.tags?.includes("Agenda");
+  return (
+    status !== "500" ||
+    path.startsWith("/weather/") ||
+    operation.tags?.some((tag: string) => tag === "Agenda" || tag === "Rhythms")
+  );
 }
 
 const TEST_DATABASE = "journal_test";

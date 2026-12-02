@@ -1,0 +1,1695 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f747288e-f444-4b20-bbb8-824e2cd5efa1",
+  "prevIds": ["12c4bd0f-0da7-4b5a-9ce4-cf8539f26fce"],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "rhythm_direction"],
+      "writes": [
+        "s|enum|public.rhythm_direction",
+        "n|enum|public.rhythm_direction",
+        "e|enum|public.rhythm_direction",
+        "n|type|public.rhythm_direction"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "rhythm_kind"],
+      "writes": [
+        "s|enum|public.rhythm_kind",
+        "n|enum|public.rhythm_kind",
+        "e|enum|public.rhythm_kind",
+        "n|type|public.rhythm_kind"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": ["enum", "public", "rhythm_target_period"],
+      "writes": [
+        "s|enum|public.rhythm_target_period",
+        "n|enum|public.rhythm_target_period",
+        "e|enum|public.rhythm_target_period",
+        "n|type|public.rhythm_target_period"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "rhythm_ended_periods"],
+      "writes": [
+        "s|tbl|public.rhythm_ended_periods",
+        "n|tbl|public.rhythm_ended_periods",
+        "e|tbl|public.rhythm_ended_periods",
+        "n|rel|public.rhythm_ended_periods",
+        "n|type|public.rhythm_ended_periods",
+        "n|rel|public.rhythm_ended_periods_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "rhythm_entries"],
+      "writes": [
+        "s|tbl|public.rhythm_entries",
+        "n|tbl|public.rhythm_entries",
+        "e|tbl|public.rhythm_entries",
+        "n|rel|public.rhythm_entries",
+        "n|type|public.rhythm_entries",
+        "n|rel|public.rhythm_entries_pkey",
+        "n|rel|public.rhythm_entries_rhythm_id_date_type_unique"
+      ],
+      "reads": ["n|sch|public", "n|enum|public.rhythm_kind"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "rhythm_marks"],
+      "writes": [
+        "s|tbl|public.rhythm_marks",
+        "n|tbl|public.rhythm_marks",
+        "e|tbl|public.rhythm_marks",
+        "n|rel|public.rhythm_marks",
+        "n|type|public.rhythm_marks",
+        "n|rel|public.rhythm_marks_pkey"
+      ],
+      "reads": ["n|sch|public", "n|enum|public.rhythm_kind"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "rhythm_notes"],
+      "writes": [
+        "s|tbl|public.rhythm_notes",
+        "n|tbl|public.rhythm_notes",
+        "e|tbl|public.rhythm_notes",
+        "n|rel|public.rhythm_notes",
+        "n|type|public.rhythm_notes",
+        "n|rel|public.rhythm_notes_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "rhythm_pauses"],
+      "writes": [
+        "s|tbl|public.rhythm_pauses",
+        "n|tbl|public.rhythm_pauses",
+        "e|tbl|public.rhythm_pauses",
+        "n|rel|public.rhythm_pauses",
+        "n|type|public.rhythm_pauses",
+        "n|rel|public.rhythm_pauses_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "rhythm_values"],
+      "writes": [
+        "s|tbl|public.rhythm_values",
+        "n|tbl|public.rhythm_values",
+        "e|tbl|public.rhythm_values",
+        "n|rel|public.rhythm_values",
+        "n|type|public.rhythm_values",
+        "n|rel|public.rhythm_values_pkey",
+        "n|rel|public.rhythm_values_rhythm_id_position_unique"
+      ],
+      "reads": ["n|sch|public", "n|enum|public.rhythm_kind"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "rhythm_versions"],
+      "writes": [
+        "s|tbl|public.rhythm_versions",
+        "n|tbl|public.rhythm_versions",
+        "e|tbl|public.rhythm_versions",
+        "n|rel|public.rhythm_versions",
+        "n|type|public.rhythm_versions",
+        "n|rel|public.rhythm_versions_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.rhythm_kind",
+        "n|enum|public.rhythm_direction",
+        "n|enum|public.rhythm_target_period"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "rhythms"],
+      "writes": [
+        "s|tbl|public.rhythms",
+        "n|tbl|public.rhythms",
+        "e|tbl|public.rhythms",
+        "n|rel|public.rhythms",
+        "n|type|public.rhythms",
+        "n|rel|public.rhythms_pkey",
+        "n|rel|public.rhythms_id_kind_unique"
+      ],
+      "reads": ["n|sch|public", "n|enum|public.rhythm_kind"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "rhythm_ended_periods",
+        "rhythm_ended_periods_one_open"
+      ],
+      "writes": [
+        "s|idx|public.rhythm_ended_periods_one_open",
+        "n|idx|public.rhythm_ended_periods_one_open",
+        "e|idx|public.rhythm_ended_periods_one_open",
+        "n|rel|public.rhythm_ended_periods_one_open"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_ended_periods",
+        "n|sch|public",
+        "n|col|public.rhythm_ended_periods.rhythm_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "rhythm_pauses",
+        "rhythm_pauses_rhythm_id_starts_on_index"
+      ],
+      "writes": [
+        "s|idx|public.rhythm_pauses_rhythm_id_starts_on_index",
+        "n|idx|public.rhythm_pauses_rhythm_id_starts_on_index",
+        "e|idx|public.rhythm_pauses_rhythm_id_starts_on_index",
+        "n|rel|public.rhythm_pauses_rhythm_id_starts_on_index"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_pauses",
+        "n|sch|public",
+        "n|col|public.rhythm_pauses.rhythm_id",
+        "n|col|public.rhythm_pauses.starts_on"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_ended_periods"],
+      "writes": [
+        "s|fk|public.rhythm_ended_periods.rhythm_ended_periods_rhythm_id_rhythms_id_fkey",
+        "n|fk|public.rhythm_ended_periods.rhythm_ended_periods_rhythm_id_rhythms_id_fkey",
+        "e|fk|public.rhythm_ended_periods.rhythm_ended_periods_rhythm_id_rhythms_id_fkey",
+        "n|con|public.rhythm_ended_periods.rhythm_ended_periods_rhythm_id_rhythms_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_ended_periods",
+        "n|sch|public",
+        "n|tbl|public.rhythms",
+        "n|sch|public",
+        "n|col|public.rhythm_ended_periods.rhythm_id",
+        "n|col|public.rhythms.id",
+        "e|uniqueness|public.rhythms.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_entries"],
+      "writes": [
+        "s|fk|public.rhythm_entries.rhythm_entries_rhythm_id_type_rhythms_id_kind_fkey",
+        "n|fk|public.rhythm_entries.rhythm_entries_rhythm_id_type_rhythms_id_kind_fkey",
+        "e|fk|public.rhythm_entries.rhythm_entries_rhythm_id_type_rhythms_id_kind_fkey",
+        "n|con|public.rhythm_entries.rhythm_entries_rhythm_id_type_rhythms_id_kind_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_entries",
+        "n|sch|public",
+        "n|tbl|public.rhythms",
+        "n|sch|public",
+        "n|col|public.rhythm_entries.rhythm_id",
+        "n|col|public.rhythm_entries.type",
+        "n|col|public.rhythms.id",
+        "n|col|public.rhythms.kind",
+        "e|uniqueness|public.rhythms.id.kind"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_entries"],
+      "writes": [
+        "s|fk|public.rhythm_entries.rhythm_entries_lD0DOp4ccQbs_fkey",
+        "n|fk|public.rhythm_entries.rhythm_entries_lD0DOp4ccQbs_fkey",
+        "e|fk|public.rhythm_entries.rhythm_entries_lD0DOp4ccQbs_fkey",
+        "n|con|public.rhythm_entries.rhythm_entries_lD0DOp4ccQbs_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_entries",
+        "n|sch|public",
+        "n|tbl|public.rhythm_values",
+        "n|sch|public",
+        "n|col|public.rhythm_entries.rhythm_id",
+        "n|col|public.rhythm_entries.level_id",
+        "n|col|public.rhythm_values.rhythm_id",
+        "n|col|public.rhythm_values.id",
+        "e|uniqueness|public.rhythm_values.id.rhythm_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_marks"],
+      "writes": [
+        "s|fk|public.rhythm_marks.rhythm_marks_bXi7axKMFlyl_fkey",
+        "n|fk|public.rhythm_marks.rhythm_marks_bXi7axKMFlyl_fkey",
+        "e|fk|public.rhythm_marks.rhythm_marks_bXi7axKMFlyl_fkey",
+        "n|con|public.rhythm_marks.rhythm_marks_bXi7axKMFlyl_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_marks",
+        "n|sch|public",
+        "n|tbl|public.rhythm_entries",
+        "n|sch|public",
+        "n|col|public.rhythm_marks.rhythm_id",
+        "n|col|public.rhythm_marks.date",
+        "n|col|public.rhythm_marks.type",
+        "n|col|public.rhythm_entries.rhythm_id",
+        "n|col|public.rhythm_entries.date",
+        "n|col|public.rhythm_entries.type",
+        "e|uniqueness|public.rhythm_entries.date.rhythm_id.type"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_marks"],
+      "writes": [
+        "s|fk|public.rhythm_marks.rhythm_marks_rhythm_id_value_id_rhythm_values_rhythm_id_id_fkey",
+        "n|fk|public.rhythm_marks.rhythm_marks_rhythm_id_value_id_rhythm_values_rhythm_id_id_fkey",
+        "e|fk|public.rhythm_marks.rhythm_marks_rhythm_id_value_id_rhythm_values_rhythm_id_id_fkey",
+        "n|con|public.rhythm_marks.rhythm_marks_rhythm_id_value_id_rhythm_values_rhythm_id_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_marks",
+        "n|sch|public",
+        "n|tbl|public.rhythm_values",
+        "n|sch|public",
+        "n|col|public.rhythm_marks.rhythm_id",
+        "n|col|public.rhythm_marks.value_id",
+        "n|col|public.rhythm_values.rhythm_id",
+        "n|col|public.rhythm_values.id",
+        "e|uniqueness|public.rhythm_values.id.rhythm_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_notes"],
+      "writes": [
+        "s|fk|public.rhythm_notes.rhythm_notes_rhythm_id_rhythms_id_fkey",
+        "n|fk|public.rhythm_notes.rhythm_notes_rhythm_id_rhythms_id_fkey",
+        "e|fk|public.rhythm_notes.rhythm_notes_rhythm_id_rhythms_id_fkey",
+        "n|con|public.rhythm_notes.rhythm_notes_rhythm_id_rhythms_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_notes",
+        "n|sch|public",
+        "n|tbl|public.rhythms",
+        "n|sch|public",
+        "n|col|public.rhythm_notes.rhythm_id",
+        "n|col|public.rhythms.id",
+        "e|uniqueness|public.rhythms.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_pauses"],
+      "writes": [
+        "s|fk|public.rhythm_pauses.rhythm_pauses_rhythm_id_rhythms_id_fkey",
+        "n|fk|public.rhythm_pauses.rhythm_pauses_rhythm_id_rhythms_id_fkey",
+        "e|fk|public.rhythm_pauses.rhythm_pauses_rhythm_id_rhythms_id_fkey",
+        "n|con|public.rhythm_pauses.rhythm_pauses_rhythm_id_rhythms_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_pauses",
+        "n|sch|public",
+        "n|tbl|public.rhythms",
+        "n|sch|public",
+        "n|col|public.rhythm_pauses.rhythm_id",
+        "n|col|public.rhythms.id",
+        "e|uniqueness|public.rhythms.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_values"],
+      "writes": [
+        "s|fk|public.rhythm_values.rhythm_values_rhythm_id_kind_rhythms_id_kind_fkey",
+        "n|fk|public.rhythm_values.rhythm_values_rhythm_id_kind_rhythms_id_kind_fkey",
+        "e|fk|public.rhythm_values.rhythm_values_rhythm_id_kind_rhythms_id_kind_fkey",
+        "n|con|public.rhythm_values.rhythm_values_rhythm_id_kind_rhythms_id_kind_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_values",
+        "n|sch|public",
+        "n|tbl|public.rhythms",
+        "n|sch|public",
+        "n|col|public.rhythm_values.rhythm_id",
+        "n|col|public.rhythm_values.kind",
+        "n|col|public.rhythms.id",
+        "n|col|public.rhythms.kind",
+        "e|uniqueness|public.rhythms.id.kind"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_versions"],
+      "writes": [
+        "s|fk|public.rhythm_versions.rhythm_versions_rhythm_id_kind_rhythms_id_kind_fkey",
+        "n|fk|public.rhythm_versions.rhythm_versions_rhythm_id_kind_rhythms_id_kind_fkey",
+        "e|fk|public.rhythm_versions.rhythm_versions_rhythm_id_kind_rhythms_id_kind_fkey",
+        "n|con|public.rhythm_versions.rhythm_versions_rhythm_id_kind_rhythms_id_kind_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_versions",
+        "n|sch|public",
+        "n|tbl|public.rhythms",
+        "n|sch|public",
+        "n|col|public.rhythm_versions.rhythm_id",
+        "n|col|public.rhythm_versions.kind",
+        "n|col|public.rhythms.id",
+        "n|col|public.rhythms.kind",
+        "e|uniqueness|public.rhythms.id.kind"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "rhythm_versions"],
+      "writes": [
+        "s|fk|public.rhythm_versions.rhythm_versions_He2tfjjLPtxV_fkey",
+        "n|fk|public.rhythm_versions.rhythm_versions_He2tfjjLPtxV_fkey",
+        "e|fk|public.rhythm_versions.rhythm_versions_He2tfjjLPtxV_fkey",
+        "n|con|public.rhythm_versions.rhythm_versions_He2tfjjLPtxV_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.rhythm_versions",
+        "n|sch|public",
+        "n|tbl|public.rhythm_values",
+        "n|sch|public",
+        "n|col|public.rhythm_versions.rhythm_id",
+        "n|col|public.rhythm_versions.target_level_id",
+        "n|col|public.rhythm_values.rhythm_id",
+        "n|col|public.rhythm_values.id",
+        "e|uniqueness|public.rhythm_values.id.rhythm_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_ended_periods",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_entries",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_marks",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_notes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_pauses",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_values",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_versions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythms",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_direction",
+        "values": ["good", "bad"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_kind",
+        "values": ["check", "counter", "scale", "tag"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "rhythm_target_period",
+        "values": ["day", "week", "month", "quarter", "semester", "year"],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_ended_periods",
+        "name": "rhythm_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_ended_periods",
+        "name": "starts_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_ended_periods",
+        "name": "ends_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "rhythm_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "type",
+        "type": "rhythm_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "amount_milli",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "level_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "rhythm_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "type",
+        "type": "rhythm_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'tag'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "value_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_notes",
+        "name": "rhythm_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_notes",
+        "name": "date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_notes",
+        "name": "text",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_pauses",
+        "name": "rhythm_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_pauses",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_pauses",
+        "name": "starts_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_pauses",
+        "name": "ends_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "rhythm_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "kind",
+        "type": "rhythm_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "label",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "starts_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "kind",
+        "type": "rhythm_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "direction",
+        "type": "rhythm_direction",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "target_milli",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "target_level_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "target_period",
+        "type": "rhythm_target_period",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "schedule",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "step_milli",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "kind",
+        "type": "rhythm_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "unit_singular",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "unit_plural",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_ended_periods",
+        "name": "rhythm_ended_periods_one_open",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "rhythm_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"ends_on\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_pauses",
+        "name": "rhythm_pauses_rhythm_id_starts_on_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "rhythm_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "starts_on",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_ended_periods",
+        "name": "rhythm_ended_periods_rhythm_id_rhythms_id_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id"],
+        "schemaTo": "public",
+        "tableTo": "rhythms",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "rhythm_entries_rhythm_id_type_rhythms_id_kind_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "type"],
+        "schemaTo": "public",
+        "tableTo": "rhythms",
+        "columnsTo": ["id", "kind"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "rhythm_entries_lD0DOp4ccQbs_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "level_id"],
+        "schemaTo": "public",
+        "tableTo": "rhythm_values",
+        "columnsTo": ["rhythm_id", "id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "rhythm_marks_bXi7axKMFlyl_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "date", "type"],
+        "schemaTo": "public",
+        "tableTo": "rhythm_entries",
+        "columnsTo": ["rhythm_id", "date", "type"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "rhythm_marks_rhythm_id_value_id_rhythm_values_rhythm_id_id_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "value_id"],
+        "schemaTo": "public",
+        "tableTo": "rhythm_values",
+        "columnsTo": ["rhythm_id", "id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_notes",
+        "name": "rhythm_notes_rhythm_id_rhythms_id_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id"],
+        "schemaTo": "public",
+        "tableTo": "rhythms",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_pauses",
+        "name": "rhythm_pauses_rhythm_id_rhythms_id_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id"],
+        "schemaTo": "public",
+        "tableTo": "rhythms",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "rhythm_values_rhythm_id_kind_rhythms_id_kind_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "kind"],
+        "schemaTo": "public",
+        "tableTo": "rhythms",
+        "columnsTo": ["id", "kind"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_rhythm_id_kind_rhythms_id_kind_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "kind"],
+        "schemaTo": "public",
+        "tableTo": "rhythms",
+        "columnsTo": ["id", "kind"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_He2tfjjLPtxV_fkey",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "target_level_id"],
+        "schemaTo": "public",
+        "tableTo": "rhythm_values",
+        "columnsTo": ["rhythm_id", "id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_ended_periods",
+        "name": "rhythm_ended_periods_pkey",
+        "columns": ["rhythm_id", "starts_on"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "rhythm_entries_pkey",
+        "columns": ["rhythm_id", "date"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "rhythm_marks_pkey",
+        "columns": ["rhythm_id", "date", "value_id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_notes",
+        "name": "rhythm_notes_pkey",
+        "columns": ["rhythm_id", "date"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_pauses",
+        "name": "rhythm_pauses_pkey",
+        "columns": ["rhythm_id", "id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "rhythm_values_pkey",
+        "columns": ["rhythm_id", "id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_pkey",
+        "columns": ["rhythm_id", "starts_on"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "rhythms_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "rhythm_entries_rhythm_id_date_type_unique",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "date", "type"],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "rhythm_values_rhythm_id_position_unique",
+        "nameExplicit": false,
+        "columns": ["rhythm_id", "position"],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "rhythms_id_kind_unique",
+        "nameExplicit": false,
+        "columns": ["id", "kind"],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_ended_periods",
+        "name": "rhythm_ended_periods_interval",
+        "value": "\"starts_on\" <= \"ends_on\"",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "rhythm_entries_amount_by_kind",
+        "value": "(\"type\" = 'counter') = (\"amount_milli\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "rhythm_entries_level_by_kind",
+        "value": "(\"type\" = 'scale') = (\"level_id\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_entries",
+        "name": "rhythm_entries_amount_range",
+        "value": "\"amount_milli\" between 1 and 999999999999",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "rhythm_marks_tag_only",
+        "value": "\"type\" = 'tag'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_marks",
+        "name": "rhythm_marks_count_positive",
+        "value": "\"count\" > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_notes",
+        "name": "rhythm_notes_text_length",
+        "value": "char_length(\"text\") between 1 and 500",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_pauses",
+        "name": "rhythm_pauses_interval",
+        "value": "\"starts_on\" <= \"ends_on\"",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "rhythm_values_catalog_kind",
+        "value": "\"kind\" in ('scale', 'tag')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "rhythm_values_label_length",
+        "value": "char_length(\"label\") between 1 and 20",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_values",
+        "name": "rhythm_values_position_positive",
+        "value": "\"position\" > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_direction_by_kind",
+        "value": "(\"kind\" = 'tag') = (\"direction\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_step_by_kind",
+        "value": "(\"kind\" = 'counter') = (\"step_milli\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_step_range",
+        "value": "\"step_milli\" between 1 and 999999999999",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_target_range",
+        "value": "\"target_milli\" between 0 and 999999999999",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_target_shape",
+        "value": "(\"target_period\" is null and \"target_milli\" is null and \"target_level_id\" is null)\n        or (\"target_period\" is not null and (\n          (\"kind\" = 'scale' and \"target_period\" = 'day' and \"target_level_id\" is not null and \"target_milli\" is null)\n          or (\"kind\" <> 'scale' and \"target_level_id\" is null and \"target_milli\" is not null)\n        ))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythm_versions",
+        "name": "rhythm_versions_target_amount_by_kind",
+        "value": "\"target_milli\" is null or (\n        (\"kind\" = 'counter' and \"target_milli\" > 0)\n        or (\"kind\" = 'tag' and \"target_milli\" > 0 and \"target_milli\" % 1000 = 0)\n        or (\"kind\" = 'check' and \"target_milli\" % 1000 = 0\n          and (\"target_milli\" > 0 or \"direction\" = 'bad')\n          and (\"target_period\" <> 'day' or \"target_milli\" <= 1000))\n      )",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "rhythms_name_length",
+        "value": "char_length(\"name\") between 1 and 40",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "rhythms_counter_unit",
+        "value": "(\"kind\" = 'counter' and \"unit_singular\" is not null and \"unit_plural\" is not null)\n        or (\"kind\" <> 'counter' and \"unit_singular\" is null and \"unit_plural\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rhythms",
+        "name": "rhythms_unit_label_length",
+        "value": "char_length(\"unit_singular\") between 1 and 20 and char_length(\"unit_plural\") between 1 and 20",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
